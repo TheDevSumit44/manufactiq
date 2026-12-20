@@ -1,5 +1,6 @@
-import { AlertCircle, MessageSquare, FileText, CheckCircle, X, Clock, User, ChevronDown, Edit2 } from "lucide-react";
+import { AlertCircle, MessageSquare, FileText, CheckCircle, X, Clock, User, Edit2, Loader2 } from "lucide-react";
 import { useState } from "react";
+import { useAuthStore } from "../store";
 
 const escalations = [
   {
@@ -56,14 +57,18 @@ const escalations = [
   },
 ];
 
-const DetailModal = ({ escalation, isOpen, onClose }) => {
+const DetailModal = ({ escalation, isOpen, onClose }: any) => {
+  const { user } = useAuthStore();
   const [status, setStatus] = useState(escalation?.status);
   const [internalNotes, setInternalNotes] = useState("");
   const [showNotes, setShowNotes] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   if (!isOpen) return null;
 
-  const getStatusColor = (s) => {
+  const getStatusColor = (s: any) => {
     switch (s) {
       case "Pending":
         return { bg: "bg-red-100", text: "text-red-800", badge: "bg-red-600" };
@@ -76,7 +81,51 @@ const DetailModal = ({ escalation, isOpen, onClose }) => {
     }
   };
 
-  const colors = getStatusColor(status);
+  const handleUpdateNotes = async () => {
+    try {
+      setSubmitting(true);
+      setError("");
+
+      const response = await fetch(
+        `http://localhost:8000/api/escalations/${escalation.id}/notes?internal_notes=${encodeURIComponent(internalNotes)}`,
+        { method: "PATCH" }
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to update notes");
+      }
+
+      setSuccess("Notes updated successfully!");
+      setShowNotes(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error occurred");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleUpdateStatus = async () => {
+    try {
+      setSubmitting(true);
+      setError("");
+
+      const response = await fetch(
+        `http://localhost:8000/api/escalations/${escalation.id}/status?status=${status}&engineer_assigned=${user?.name || "Engineer"}`,
+        { method: "PATCH" }
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to update status");
+      }
+
+      setSuccess("Status updated successfully!");
+      setTimeout(() => onClose(), 1500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error occurred");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -135,7 +184,7 @@ const DetailModal = ({ escalation, isOpen, onClose }) => {
                 Retrieved Evidence ({escalation?.retrieved.length})
               </h4>
               <div className="space-y-2">
-                {escalation?.retrieved.map((item, idx) => (
+                {escalation?.retrieved.map((item: any, idx: any) => (
                   <div key={idx} className="p-3 bg-orange-50 border border-orange-200 rounded-lg">
                     <div className="flex items-start justify-between mb-2">
                       <span className="font-semibold text-sm text-gray-900">{item.doc}</span>
@@ -189,37 +238,48 @@ const DetailModal = ({ escalation, isOpen, onClose }) => {
                   placeholder="Add internal notes here..."
                   className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-orange-500 focus:outline-none text-sm h-24 resize-none"
                 />
+                <button
+                  onClick={handleUpdateNotes}
+                  disabled={submitting || !internalNotes}
+                  className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+                >
+                  {submitting ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle size={16} />}
+                  Save Notes
+                </button>
               </div>
             )}
           </div>
 
           {/* Action Buttons */}
-          <div className="flex gap-3 pt-4 border-t border-gray-200">
-            <button
-              onClick={() => {
-                alert(`Status updated to ${status}`);
-                onClose();
-              }}
-              className="flex-1 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 font-semibold text-sm transition-colors"
-            >
-              Update Status
-            </button>
-            <button
-              onClick={() => {
-                alert("Escalation closed!");
-                onClose();
-              }}
-              className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-            >
-              <CheckCircle size={16} />
-              Close
-            </button>
-            <button
-              onClick={onClose}
-              className="px-4 py-2 border-2 border-gray-900 text-gray-900 rounded-lg hover:bg-gray-50 font-semibold text-sm transition-colors"
-            >
-              Cancel
-            </button>
+          <div className="flex flex-col gap-3 pt-4 border-t border-gray-200">
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
+                <p className="text-sm text-red-800">{error}</p>
+              </div>
+            )}
+
+            {success && (
+              <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+                <p className="text-sm text-green-800">✓ {success}</p>
+              </div>
+            )}
+
+            <div className="flex gap-3">
+              <button
+                onClick={handleUpdateStatus}
+                disabled={submitting}
+                className="flex-1 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                {submitting ? <Loader2 size={16} className="animate-spin" /> : <Clock size={16} />}
+                Update Status
+              </button>
+              <button
+                onClick={onClose}
+                className="px-4 py-2 border-2 border-gray-900 text-gray-900 rounded-lg hover:bg-gray-50 font-semibold text-sm transition-colors"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -228,11 +288,11 @@ const DetailModal = ({ escalation, isOpen, onClose }) => {
 };
 
 export default function DashboardEscalations() {
-  const [selectedEscalation, setSelectedEscalation] = useState(null);
+  const [selectedEscalation, setSelectedEscalation] = useState<any>(null);
   const [showModal, setShowModal] = useState(false);
   const [filterStatus, setFilterStatus] = useState("all");
 
-  const getStatusColor = (s) => {
+  const getStatusColor = (s: any): any => {
     switch (s) {
       case "Pending":
         return { bg: "bg-red-100", text: "text-red-800", badge: "bg-red-600", icon: Clock };
@@ -249,7 +309,7 @@ export default function DashboardEscalations() {
     ? escalations 
     : escalations.filter(e => e.status === filterStatus);
 
-  const statusCounts = {
+  const statusCounts: Record<string, number> = {
     all: escalations.length,
     Pending: escalations.filter(e => e.status === "Pending").length,
     "In Review": escalations.filter(e => e.status === "In Review").length,

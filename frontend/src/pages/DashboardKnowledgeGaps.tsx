@@ -1,5 +1,6 @@
-import { AlertCircle, MessageSquare, FileText, CheckCircle, X, ThumbsUp, AlertTriangle, Zap } from "lucide-react";
+import { AlertCircle, MessageSquare, FileText, CheckCircle, X, AlertTriangle, Zap, Loader2 } from "lucide-react";
 import { useState } from "react";
+import { useAuthStore } from "../store";
 
 const knowledgeGaps = [
   {
@@ -65,9 +66,83 @@ const knowledgeGaps = [
   },
 ];
 
-const DetailModal = ({ gap, isOpen, onClose }) => {
-  const [classification, setClassification] = useState(null);
+const DetailModal = ({ gap, isOpen, onClose }: any) => {
+  const { user } = useAuthStore();
+  const [classification, setClassification] = useState<string | null>(null);
   const [reindexing, setReindexing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  if (!isOpen || !gap) return null;
+
+  const handleClassify = async () => {
+    try {
+      setSubmitting(true);
+      setError("");
+      
+      const response = await fetch(
+        `http://localhost:8000/api/knowledge-gaps/${gap.id}/classify?classification=${classification}`,
+        { method: "POST" }
+      );
+      
+      if (!response.ok) {
+        throw new Error("Failed to classify knowledge gap");
+      }
+      
+      setSuccess("Classification saved successfully!");
+      setTimeout(() => onClose(), 1500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error occurred");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReindex = async () => {
+    try {
+      setReindexing(true);
+      setError("");
+      
+      const response = await fetch(
+        `http://localhost:8000/api/knowledge-gaps/${gap.id}/reindex`,
+        { method: "POST" }
+      );
+      
+      if (!response.ok) {
+        throw new Error("Failed to start re-indexing");
+      }
+      
+      setSuccess("Re-indexing started successfully!");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error occurred");
+    } finally {
+      setReindexing(false);
+    }
+  };
+
+  const handleResolve = async () => {
+    try {
+      setSubmitting(true);
+      setError("");
+      
+      const response = await fetch(
+        `http://localhost:8000/api/knowledge-gaps/${gap.id}/resolve?resolved_by=${user?.name || "Engineer"}`,
+        { method: "PATCH" }
+      );
+      
+      if (!response.ok) {
+        throw new Error("Failed to resolve knowledge gap");
+      }
+      
+      setSuccess("Knowledge gap marked as resolved!");
+      setTimeout(() => onClose(), 1500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error occurred");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -92,7 +167,7 @@ const DetailModal = ({ gap, isOpen, onClose }) => {
               Operator Questions ({gap?.questions.length})
             </h4>
             <div className="space-y-2">
-              {gap?.questions.map((q, idx) => (
+              {gap?.questions.map((q: any, idx: any) => (
                 <div key={idx} className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
                   <p className="text-sm text-gray-900">{q}</p>
                 </div>
@@ -108,7 +183,7 @@ const DetailModal = ({ gap, isOpen, onClose }) => {
             </h4>
             {gap?.retrieved.length > 0 ? (
               <div className="space-y-2">
-                {gap?.retrieved.map((item, idx) => (
+                {gap?.retrieved.map((item: any, idx: any) => (
                   <div key={idx} className="p-3 bg-orange-50 border border-orange-200 rounded-lg">
                     <div className="flex items-start justify-between mb-2">
                       <span className="font-semibold text-sm text-gray-900">{item.doc}</span>
@@ -156,26 +231,53 @@ const DetailModal = ({ gap, isOpen, onClose }) => {
           </div>
 
           {/* Action Buttons */}
-          <div className="flex gap-3 pt-4 border-t border-gray-200">
+          <div className="flex flex-col gap-3 pt-4 border-t border-gray-200">
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
+                <p className="text-sm text-red-800">{error}</p>
+              </div>
+            )}
+            
+            {success && (
+              <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+                <p className="text-sm text-green-800">✓ {success}</p>
+              </div>
+            )}
+            
+            <div className="space-y-2">
+              <label className="block font-semibold text-gray-900 text-sm mb-2">Save Classification Before Proceeding</label>
+              {classification && (
+                <button
+                  onClick={handleClassify}
+                  disabled={submitting}
+                  className="w-full px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+                >
+                  {submitting ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle size={16} />}
+                  Save Classification
+                </button>
+              )}
+            </div>
+
             {classification === "needs_doc" && (
               <button
-                onClick={() => setReindexing(true)}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+                onClick={handleReindex}
+                disabled={reindexing}
+                className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
               >
-                <Zap size={16} />
+                {reindexing ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}
                 Re-index Affected Docs
               </button>
             )}
+            
             <button
-              onClick={() => {
-                alert("Gap marked as resolved!");
-                onClose();
-              }}
-              className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+              onClick={handleResolve}
+              disabled={submitting || !classification}
+              className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
             >
-              <CheckCircle size={16} />
+              {submitting ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle size={16} />}
               Mark as Resolved
             </button>
+            
             <button
               onClick={onClose}
               className="px-4 py-2 border-2 border-gray-900 text-gray-900 rounded-lg hover:bg-gray-50 font-semibold text-sm transition-colors"
@@ -196,7 +298,7 @@ const DetailModal = ({ gap, isOpen, onClose }) => {
 };
 
 export default function DashboardKnowledgeGaps() {
-  const [selectedGap, setSelectedGap] = useState(null);
+  const [selectedGap, setSelectedGap] = useState<any>(null);
   const [showModal, setShowModal] = useState(false);
 
   return (
