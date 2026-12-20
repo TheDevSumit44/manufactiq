@@ -147,8 +147,9 @@ export default function DashboardSettings() {
                 { label: "Knowledge Gap Alerts", desc: "Notifications for new knowledge gaps" },
                 { label: "Documentation Updates", desc: "When new docs are added" },
                 { label: "Weekly Reports", desc: "Summary of system performance" },
+                { label: "System Alerts", desc: "Critical system and maintenance notifications" },
               ].map((item, idx) => (
-                <div key={idx} className="flex items-center justify-between p-3 hover:bg-gray-50 rounded-lg transition-colors">
+                <div key={idx} className="flex items-center justify-between p-2 hover:bg-gray-50 rounded-lg transition-colors">
                   <div>
                     <p className="font-semibold text-gray-900 text-sm">{item.label}</p>
                     <p className="text-xs text-gray-600">{item.desc}</p>
@@ -213,12 +214,12 @@ export default function DashboardSettings() {
         </div>
       </div>
 
-      {/* Full Width Sections */}
-      <div className="space-y-6">
-        {/* Login Activity Chart - Full Width */}
+      {/* Charts & Danger Zone - Two Column Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Login Activity Chart */}
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h3 className="text-lg font-bold text-gray-900 mb-6">Login Activity (Last 5 Days)</h3>
-          <ResponsiveContainer width="100%" height={250}>
+          <ResponsiveContainer width="100%" height={200}>
             <BarChart data={loginHistoryData}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
               <XAxis dataKey="date" stroke="#9ca3af" />
@@ -238,10 +239,10 @@ export default function DashboardSettings() {
           </ResponsiveContainer>
         </div>
 
-        {/* API Usage Chart - Full Width */}
+        {/* API Usage Chart */}
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h3 className="text-lg font-bold text-gray-900 mb-6">API Requests (Last 24 Hours)</h3>
-          <ResponsiveContainer width="100%" height={250}>
+          <ResponsiveContainer width="100%" height={200}>
             <LineChart data={activityData}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
               <XAxis dataKey="hour" stroke="#9ca3af" />
@@ -258,18 +259,8 @@ export default function DashboardSettings() {
             </LineChart>
           </ResponsiveContainer>
         </div>
-
-        {/* Danger Zone */}
-        <div className="bg-red-50 rounded-xl border border-red-200 p-6">
-          <h3 className="text-lg font-bold text-red-900 mb-6">Danger Zone</h3>
-          <div className="space-y-3">
-            <button className="w-full px-6 py-2.5 border-2 border-red-600 text-red-600 rounded-lg hover:bg-red-100 transition-colors font-semibold text-sm">
-              <LogOut size={16} className="inline mr-2" />
-              Logout
-            </button>
-          </div>
-        </div>
       </div>
+
     </div>
   );
 }

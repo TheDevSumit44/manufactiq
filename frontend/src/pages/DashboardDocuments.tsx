@@ -1,4 +1,4 @@
-import { FileText, Download, Trash2, Eye, Search, DownloadIcon } from "lucide-react";
+import { FileText, Download, Trash2, Eye, Search, DownloadIcon, Upload, X, CheckCircle, Clock, AlertCircle } from "lucide-react";
 import { useState } from "react";
 import { useAuthStore } from "../store";
 import { checkPermission } from "../utils/permissions";
@@ -35,12 +35,124 @@ const docTrendData = [
   { day: "Sun", queries: 35, newDocs: 0, updates: 1 },
 ];
 
+const ProcessingModal = ({ doc, isOpen, onClose }) => {
+  if (!isOpen) return null;
+
+  const steps = [
+    { label: "Uploaded", status: "complete" },
+    { label: "Extracted", status: "complete" },
+    { label: "Chunked", status: "in-progress" },
+    { label: "Embedded", status: "pending" },
+    { label: "Indexed", status: "pending" },
+  ];
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl p-8 max-w-md w-full mx-4">
+        <div className="flex items-start justify-between mb-6">
+          <div>
+            <h3 className="text-lg font-bold text-gray-900">Processing Status</h3>
+            <p className="text-sm text-gray-600 mt-1">{doc?.name}</p>
+          </div>
+          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg">
+            <X size={20} className="text-gray-600" />
+          </button>
+        </div>
+
+        <div className="space-y-4 mb-6">
+          {steps.map((step, idx) => (
+            <div key={idx} className="flex items-center gap-3">
+              <div className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center bg-gray-200">
+                {step.status === "complete" && <CheckCircle size={16} className="text-green-600" />}
+                {step.status === "in-progress" && <Clock size={16} className="text-orange-600 animate-spin" />}
+                {step.status === "pending" && <div className="w-2 h-2 bg-gray-400 rounded-full" />}
+              </div>
+              <span className={`text-sm font-medium ${
+                step.status === "complete" ? "text-green-600" :
+                step.status === "in-progress" ? "text-orange-600" :
+                "text-gray-500"
+              }`}>{step.label}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="p-4 bg-blue-50 rounded-lg border border-blue-200 mb-6">
+          <p className="text-xs text-blue-800"><strong>Tip:</strong> Processing usually takes 2-5 minutes. You can close this window and check back later.</p>
+        </div>
+
+        <button
+          onClick={onClose}
+          className="w-full px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 font-semibold text-sm transition-colors"
+        >
+          Done
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const VersionHistoryModal = ({ doc, isOpen, onClose }) => {
+  if (!isOpen) return null;
+
+  const versions = [
+    { version: "v3.2", date: "Dec 15, 2024", status: "Current", uploadedBy: "Mike Engineer", size: "24.5 MB" },
+    { version: "v3.1", date: "Dec 1, 2024", status: "Previous", uploadedBy: "Mike Engineer", size: "24.3 MB" },
+    { version: "v3.0", date: "Nov 15, 2024", status: "Archived", uploadedBy: "Sarah Manager", size: "24.1 MB" },
+  ];
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl p-8 max-w-2xl w-full mx-4 max-h-96 overflow-y-auto">
+        <div className="flex items-start justify-between mb-6">
+          <div>
+            <h3 className="text-lg font-bold text-gray-900">Version History</h3>
+            <p className="text-sm text-gray-600 mt-1">{doc?.name}</p>
+          </div>
+          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg">
+            <X size={20} className="text-gray-600" />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          {versions.map((v, idx) => (
+            <div key={idx} className="p-4 border border-gray-200 rounded-lg hover:bg-gray-50">
+              <div className="flex items-start justify-between mb-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-gray-900">{v.version}</span>
+                    <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                      v.status === "Current" ? "bg-green-100 text-green-800" :
+                      v.status === "Previous" ? "bg-orange-100 text-orange-800" :
+                      "bg-gray-100 text-gray-800"
+                    }`}>{v.status}</span>
+                  </div>
+                  <p className="text-xs text-gray-600 mt-1">Uploaded {v.date} by {v.uploadedBy}</p>
+                </div>
+                {v.status === "Previous" && (
+                  <button className="px-3 py-1 text-xs font-semibold text-orange-600 hover:bg-orange-50 rounded border border-orange-200">
+                    Rollback
+                  </button>
+                )}
+              </div>
+              <p className="text-xs text-gray-500">{v.size}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export default function DashboardDocuments() {
   const { user } = useAuthStore();
   const canUpload = checkPermission(user?.role!, "canUploadDocuments");
   const canDelete = checkPermission(user?.role!, "canEditSettings");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [dragActive, setDragActive] = useState(false);
+  const [selectedDoc, setSelectedDoc] = useState(null);
+  const [showProcessingModal, setShowProcessingModal] = useState(false);
+  const [showVersionModal, setShowVersionModal] = useState(false);
   
   const documents = [
     {
@@ -118,6 +230,38 @@ export default function DashboardDocuments() {
     return matchesSearch && matchesStatus;
   });
 
+  const handleDrag = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "dragenter" || e.type === "dragover") {
+      setDragActive(true);
+    } else if (e.type === "dragleave") {
+      setDragActive(false);
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    const files = e.dataTransfer.files;
+    if (files && files[0]) {
+      const newDoc = {
+        id: `DOC-2026-${Math.floor(Math.random() * 10000)}`,
+        name: files[0].name,
+        type: "PDF",
+        size: `${(files[0].size / 1024 / 1024).toFixed(1)} MB`,
+        version: "v1.0",
+        uploadedBy: user?.name || "Current User",
+        uploadedDate: new Date().toLocaleDateString(),
+        queries: 0,
+        status: "Draft",
+      };
+      setSelectedDoc(newDoc);
+      setShowProcessingModal(true);
+    }
+  };
+
   return (
     <div className="p-6 overflow-y-auto h-full flex justify-center">
       <div className="max-w-full w-full space-y-6">
@@ -130,7 +274,7 @@ export default function DashboardDocuments() {
         {/* Workflow Status */}
         <div className="bg-white rounded-lg p-4 border border-gray-200">
           <p className="text-xs font-semibold text-gray-500 uppercase mb-3">Workflow:</p>
-          <div className="flex items-center gap-2 text-sm">
+          <div className="flex items-center gap-2 text-sm flex-wrap">
             <span className="font-semibold text-gray-700">Draft</span>
             <span className="text-gray-400">→</span>
             <span className="text-orange-600 font-semibold">In Review</span>
@@ -165,6 +309,25 @@ export default function DashboardDocuments() {
           ))}
         </div>
 
+        {/* Drag & Drop Upload Zone */}
+        {canUpload && (
+          <div
+            onDragEnter={handleDrag}
+            onDragLeave={handleDrag}
+            onDragOver={handleDrag}
+            onDrop={handleDrop}
+            className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-all ${
+              dragActive
+                ? "border-orange-500 bg-orange-50"
+                : "border-gray-300 bg-gray-50 hover:border-gray-400"
+            }`}
+          >
+            <Upload size={32} className={`mx-auto mb-3 ${dragActive ? "text-orange-600" : "text-gray-400"}`} />
+            <p className="text-sm font-semibold text-gray-900">Drag and drop files here or click to browse</p>
+            <p className="text-xs text-gray-600 mt-1">Supported: PDF, CSV (Max 100 MB)</p>
+          </div>
+        )}
+
         {/* Search & Filters */}
         <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-4">
           <div className="flex flex-col md:flex-row gap-3">
@@ -182,11 +345,6 @@ export default function DashboardDocuments() {
               <DownloadIcon size={16} />
               Export Excel
             </button>
-            {canUpload && (
-              <button className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors font-semibold text-sm">
-                + New Document
-              </button>
-            )}
           </div>
         </div>
 
@@ -236,7 +394,14 @@ export default function DashboardDocuments() {
                       <td className="px-6 py-4 text-sm text-gray-600">{doc.uploadedBy}</td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
-                          <button className="p-1.5 hover:bg-blue-100 rounded-lg transition-colors" title="View">
+                          <button 
+                            onClick={() => {
+                              setSelectedDoc(doc);
+                              setShowVersionModal(true);
+                            }}
+                            className="p-1.5 hover:bg-blue-100 rounded-lg transition-colors" 
+                            title="View Versions"
+                          >
                             <Eye size={18} className="text-blue-600" />
                           </button>
                           <button className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors" title="Download">
@@ -334,6 +499,10 @@ export default function DashboardDocuments() {
             </LineChart>
           </ResponsiveContainer>
         </div>
+
+        {/* Modals */}
+        <ProcessingModal doc={selectedDoc} isOpen={showProcessingModal} onClose={() => setShowProcessingModal(false)} />
+        <VersionHistoryModal doc={selectedDoc} isOpen={showVersionModal} onClose={() => setShowVersionModal(false)} />
       </div>
     </div>
   );

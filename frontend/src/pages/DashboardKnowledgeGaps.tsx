@@ -1,137 +1,300 @@
-import { AlertTriangle, MessageSquare, Clock, CheckCircle } from "lucide-react";
+import { AlertCircle, MessageSquare, FileText, CheckCircle, X, ThumbsUp, AlertTriangle, Zap } from "lucide-react";
+import { useState } from "react";
 
-export default function DashboardKnowledgeGaps() {
-  const gaps = [
-    {
-      id: 1,
-      title: "CNC-07 Error Code E-445",
-      description: "No documentation found for this error. 12 operators have asked about it.",
-      severity: "high",
-      queries: 12,
-      status: "pending",
-    },
-    {
-      id: 2,
-      title: "Tool Change Procedures for Fanuc",
-      description: "Incomplete documentation. Missing steps 5-8 in the tool change process.",
-      severity: "high",
-      queries: 8,
-      status: "pending",
-    },
-    {
-      id: 3,
-      title: "Spindle Speed Optimization",
-      description: "Common question but limited guidance in documentation.",
-      severity: "medium",
-      queries: 6,
-      status: "pending",
-    },
-    {
-      id: 4,
-      title: "Coolant System Maintenance",
-      description: "Documentation exists but is outdated (v1.2 from 2022).",
-      severity: "medium",
-      queries: 5,
-      status: "resolved",
-    },
-  ];
+const knowledgeGaps = [
+  {
+    id: "GAP-001",
+    topic: "Thermal Compensation Procedure",
+    machine: "CNC-04",
+    count: 12,
+    questions: [
+      "How to compensate for thermal expansion?",
+      "What is the thermal offset procedure?",
+      "Steps to calibrate thermal compensation",
+    ],
+    retrieved: [
+      { doc: "CNC-04 Manual", passage: "Thermal compensation is performed automatically...", score: 0.65 },
+      { doc: "Maintenance Guide", passage: "Check thermal sensors monthly...", score: 0.52 },
+    ],
+    status: "Pending",
+    createdDate: "Dec 10, 2024",
+  },
+  {
+    id: "GAP-002",
+    topic: "Advanced G-Code Cycles",
+    machine: "CNC-11",
+    count: 8,
+    questions: [
+      "How to use G71 roughing cycle?",
+      "G73 finishing cycle parameters?",
+    ],
+    retrieved: [],
+    status: "Pending",
+    createdDate: "Dec 8, 2024",
+  },
+  {
+    id: "GAP-003",
+    topic: "Network Configuration",
+    machine: "All",
+    count: 6,
+    questions: [
+      "How to configure machine IP address?",
+      "Network troubleshooting steps?",
+    ],
+    retrieved: [
+      { doc: "IT Guidelines", passage: "Contact IT department for network setup...", score: 0.48 },
+    ],
+    status: "Pending",
+    createdDate: "Dec 5, 2024",
+  },
+  {
+    id: "GAP-004",
+    topic: "Spindle Bearing Maintenance",
+    machine: "CNC-07",
+    count: 4,
+    questions: [
+      "When to replace spindle bearings?",
+      "Bearing replacement procedure?",
+    ],
+    retrieved: [
+      { doc: "Service Manual", passage: "Replace bearings every 10,000 hours...", score: 0.78 },
+      { doc: "Maintenance Checklist", passage: "Check bearing noise regularly...", score: 0.72 },
+    ],
+    status: "Pending",
+    createdDate: "Dec 1, 2024",
+  },
+];
 
-  const getSeverityBadge = (severity: string) => {
-    switch (severity) {
-      case "high":
-        return { bg: "bg-red-100", text: "text-red-700", badge: "bg-red-600 text-white" };
-      case "medium":
-        return { bg: "bg-yellow-100", text: "text-yellow-700", badge: "bg-yellow-600 text-white" };
-      default:
-        return { bg: "bg-green-100", text: "text-green-700", badge: "bg-green-600 text-white" };
-    }
-  };
+const DetailModal = ({ gap, isOpen, onClose }) => {
+  const [classification, setClassification] = useState(null);
+  const [reindexing, setReindexing] = useState(false);
+
+  if (!isOpen) return null;
 
   return (
-    <div className="p-6 overflow-y-auto h-full flex justify-center">
-      <div className="max-w-full w-full space-y-8">
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white rounded-lg border border-gray-200 p-4">
-          <p className="text-xs font-semibold text-gray-600 uppercase mb-2">Critical Gaps</p>
-          <div className="flex items-center gap-3">
-            <p className="text-3xl font-bold text-gray-900">2</p>
-            <span className="px-2 py-1 bg-red-600 text-white text-xs font-semibold rounded">Critical</span>
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl max-w-2xl w-full mx-4 max-h-96 overflow-y-auto">
+        <div className="p-6 border-b border-gray-200 flex items-start justify-between sticky top-0 bg-white">
+          <div>
+            <h3 className="text-lg font-bold text-gray-900">{gap?.topic}</h3>
+            <p className="text-sm text-gray-600 mt-1">{gap?.machine} · {gap?.count} unanswered questions</p>
           </div>
+          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg">
+            <X size={20} className="text-gray-600" />
+          </button>
         </div>
-        <div className="bg-white rounded-lg border border-gray-200 p-4">
-          <p className="text-xs font-semibold text-gray-600 uppercase mb-2">Medium Priority</p>
-          <div className="flex items-center gap-3">
-            <p className="text-3xl font-bold text-gray-900">2</p>
-            <span className="px-2 py-1 bg-yellow-600 text-white text-xs font-semibold rounded">Medium</span>
+
+        <div className="p-6 space-y-6">
+          {/* Original Questions */}
+          <div>
+            <h4 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
+              <MessageSquare size={18} />
+              Operator Questions ({gap?.questions.length})
+            </h4>
+            <div className="space-y-2">
+              {gap?.questions.map((q, idx) => (
+                <div key={idx} className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                  <p className="text-sm text-gray-900">{q}</p>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-        <div className="bg-white rounded-lg border border-gray-200 p-4">
-          <p className="text-xs font-semibold text-gray-600 uppercase mb-2">Resolved</p>
-          <div className="flex items-center gap-3">
-            <p className="text-3xl font-bold text-gray-900">1</p>
-            <span className="px-2 py-1 bg-green-600 text-white text-xs font-semibold rounded">Resolved</span>
+
+          {/* Retrieved Evidence */}
+          <div>
+            <h4 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
+              <FileText size={18} />
+              Retrieved Evidence ({gap?.retrieved.length})
+            </h4>
+            {gap?.retrieved.length > 0 ? (
+              <div className="space-y-2">
+                {gap?.retrieved.map((item, idx) => (
+                  <div key={idx} className="p-3 bg-orange-50 border border-orange-200 rounded-lg">
+                    <div className="flex items-start justify-between mb-2">
+                      <span className="font-semibold text-sm text-gray-900">{item.doc}</span>
+                      <span className="text-xs font-bold text-orange-600">{Math.round(item.score * 100)}%</span>
+                    </div>
+                    <p className="text-xs text-gray-700">{item.passage}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg text-center">
+                <AlertTriangle size={18} className="mx-auto text-gray-400 mb-2" />
+                <p className="text-sm text-gray-600">No matching documentation found</p>
+              </div>
+            )}
           </div>
+
+          {/* Classification */}
+          <div>
+            <h4 className="font-bold text-gray-900 mb-3">Classification</h4>
+            <div className="space-y-2">
+              {[
+                { value: "needs_doc", label: "Needs Documentation", desc: "Missing documentation to answer" },
+                { value: "outdated", label: "Outdated Documentation", desc: "Documentation exists but is outdated" },
+                { value: "out_of_scope", label: "Out of Scope", desc: "Not related to this system" },
+                { value: "invalid_machine", label: "Invalid Machine Selection", desc: "Selected wrong machine" },
+                { value: "retrieval_failure", label: "Retrieval Failure", desc: "System failed to find relevant docs" },
+              ].map((option) => (
+                <label key={option.value} className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="classification"
+                    value={option.value}
+                    checked={classification === option.value}
+                    onChange={() => setClassification(option.value)}
+                    className="w-4 h-4"
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-gray-900">{option.label}</p>
+                    <p className="text-xs text-gray-600">{option.desc}</p>
+                  </div>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex gap-3 pt-4 border-t border-gray-200">
+            {classification === "needs_doc" && (
+              <button
+                onClick={() => setReindexing(true)}
+                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                <Zap size={16} />
+                Re-index Affected Docs
+              </button>
+            )}
+            <button
+              onClick={() => {
+                alert("Gap marked as resolved!");
+                onClose();
+              }}
+              className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+            >
+              <CheckCircle size={16} />
+              Mark as Resolved
+            </button>
+            <button
+              onClick={onClose}
+              className="px-4 py-2 border-2 border-gray-900 text-gray-900 rounded-lg hover:bg-gray-50 font-semibold text-sm transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+
+          {reindexing && (
+            <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+              <p className="text-sm text-blue-900"><strong>✓ Reindexing started.</strong> Affected documents are being processed. This may take 5-10 minutes.</p>
+            </div>
+          )}
         </div>
       </div>
+    </div>
+  );
+};
 
-      {/* Gaps List */}
-      <div className="space-y-4">
-        {gaps.map((gap) => {
-          const colors = getSeverityBadge(gap.severity);
-          return (
+export default function DashboardKnowledgeGaps() {
+  const [selectedGap, setSelectedGap] = useState(null);
+  const [showModal, setShowModal] = useState(false);
+
+  return (
+    <div className="p-6 overflow-y-auto h-full">
+      <div className="max-w-full w-full space-y-6">
+        {/* Header */}
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Knowledge Gaps</h1>
+          <p className="text-gray-600">Topics operators ask but system cannot answer. Work with engineers to close these gaps.</p>
+        </div>
+
+        {/* Summary Stats */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="bg-red-50 rounded-xl p-6 border border-red-200">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-semibold text-red-600 uppercase mb-1">Total Gaps</p>
+                <p className="text-3xl font-bold text-red-900">{knowledgeGaps.length}</p>
+              </div>
+              <AlertCircle size={24} className="text-red-600" />
+            </div>
+            <p className="text-xs text-red-700 mt-3">Affecting {knowledgeGaps.reduce((sum, g) => sum + g.count, 0)} operators</p>
+          </div>
+
+          <div className="bg-orange-50 rounded-xl p-6 border border-orange-200">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-semibold text-orange-600 uppercase mb-1">No Evidence Found</p>
+                <p className="text-3xl font-bold text-orange-900">{knowledgeGaps.filter(g => g.retrieved.length === 0).length}</p>
+              </div>
+              <AlertTriangle size={24} className="text-orange-600" />
+            </div>
+            <p className="text-xs text-orange-700 mt-3">Need new documentation</p>
+          </div>
+
+          <div className="bg-blue-50 rounded-xl p-6 border border-blue-200">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-semibold text-blue-600 uppercase mb-1">Partial Evidence</p>
+                <p className="text-3xl font-bold text-blue-900">{knowledgeGaps.filter(g => g.retrieved.length > 0 && g.retrieved.length < 2).length}</p>
+              </div>
+              <FileText size={24} className="text-blue-600" />
+            </div>
+            <p className="text-xs text-blue-700 mt-3">Found but confidence low</p>
+          </div>
+        </div>
+
+        {/* Knowledge Gaps List */}
+        <div className="space-y-3">
+          {knowledgeGaps.map((gap) => (
             <div
               key={gap.id}
-              className="rounded-lg border border-gray-200 bg-white p-4 hover:shadow-md transition-shadow"
+              onClick={() => {
+                setSelectedGap(gap);
+                setShowModal(true);
+              }}
+              className="bg-white rounded-lg border border-gray-200 p-6 hover:shadow-md hover:border-gray-300 cursor-pointer transition-all"
             >
-              <div className="flex items-start justify-between mb-3">
-                <div className="flex items-start gap-3 flex-1">
-                  <AlertTriangle size={20} className="mt-0.5 flex-shrink-0 text-gray-600" />
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <h4 className="font-bold text-sm text-gray-900">{gap.title}</h4>
-                      <span className={`px-2 py-0.5 text-xs font-semibold rounded ${colors.badge}`}>
-                        {gap.severity === "high" ? "Critical" : "Medium"}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-600">{gap.description}</p>
+              <div className="flex items-start justify-between mb-4">
+                <div className="flex-1">
+                  <div className="flex items-center gap-3 mb-2">
+                    <span className="text-sm font-bold text-gray-500">{gap.id}</span>
+                    <h3 className="text-lg font-bold text-gray-900">{gap.topic}</h3>
                   </div>
+                  <p className="text-sm text-gray-600">{gap.machine} · Created {gap.createdDate}</p>
                 </div>
-                <div className="text-right flex-shrink-0 ml-4">
-                  <div className="inline-flex items-center gap-1 px-3 py-1 bg-gray-100 rounded-full">
-                    <MessageSquare size={14} className="text-gray-600" />
-                    <span className="font-bold text-sm text-gray-900">{gap.queries}</span>
+                <div className="text-right">
+                  <div className="inline-block bg-red-100 text-red-900 px-3 py-1 rounded-full">
+                    <span className="text-sm font-bold">{gap.count}</span>
+                    <span className="text-xs text-red-700 ml-1">questions</span>
                   </div>
                 </div>
               </div>
-              <div className="flex items-center justify-between pt-3 border-t border-gray-200">
-                <span className={`text-xs font-semibold px-2 py-1 rounded flex items-center gap-1 ${
-                  gap.status === "resolved" 
-                    ? "bg-green-100 text-green-700" 
-                    : "bg-yellow-100 text-yellow-700"
-                }`}>
-                  {gap.status === "resolved" ? (
-                    <>
-                      <CheckCircle size={14} />
-                      Resolved
-                    </>
-                  ) : (
-                    <>
-                      <Clock size={14} />
-                      Pending
-                    </>
-                  )}
-                </span>
-                {gap.status === "pending" && (
-                  <button className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-xs font-semibold transition-colors">
-                    Create Documentation
-                  </button>
-                )}
+
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
+                  <p className="text-xs text-blue-600 font-semibold mb-1">Questions</p>
+                  <p className="text-lg font-bold text-blue-900">{gap.questions.length}</p>
+                </div>
+                <div className={`p-3 rounded-lg border ${gap.retrieved.length === 0 ? "bg-red-50 border-red-200" : "bg-green-50 border-green-200"}`}>
+                  <p className={`text-xs font-semibold mb-1 ${gap.retrieved.length === 0 ? "text-red-600" : "text-green-600"}`}>Evidence Found</p>
+                  <p className={`text-lg font-bold ${gap.retrieved.length === 0 ? "text-red-900" : "text-green-900"}`}>{gap.retrieved.length}</p>
+                </div>
+                <div className="p-3 bg-orange-50 rounded-lg border border-orange-200">
+                  <p className="text-xs text-orange-600 font-semibold mb-1">Avg Confidence</p>
+                  <p className="text-lg font-bold text-orange-900">
+                    {gap.retrieved.length > 0
+                      ? Math.round((gap.retrieved.reduce((sum, item) => sum + item.score, 0) / gap.retrieved.length) * 100)
+                      : 0}%
+                  </p>
+                </div>
               </div>
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+
+        {/* Detail Modal */}
+        <DetailModal gap={selectedGap} isOpen={showModal} onClose={() => setShowModal(false)} />
       </div>
     </div>
   );

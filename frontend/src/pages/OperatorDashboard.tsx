@@ -17,6 +17,7 @@ import {
   TrendingUp,
   MessageCircle,
   X,
+  LogOut,
 } from "lucide-react";
 
 // Import dashboard pages
@@ -322,7 +323,7 @@ export default function OperatorDashboard() {
             </div>
 
             {/* User Profile */}
-            <div className="flex items-center gap-2 pl-4 border-l border-gray-200">
+            <div className="flex items-center gap-3 pl-4 border-l border-gray-200">
               <div className="text-right">
                 <p className="text-sm font-semibold text-gray-900">{user?.name}</p>
               </div>
@@ -331,6 +332,18 @@ export default function OperatorDashboard() {
                 alt={user?.name}
                 className="w-8 h-8 rounded-full border-2 border-orange-200"
               />
+              {/* Logout Icon Button */}
+              <button 
+                onClick={() => {
+                  const { logout } = useAuthStore.getState();
+                  logout();
+                  navigate("/");
+                }}
+                className="ml-2 p-2 text-gray-600 hover:bg-gray-100 hover:text-red-600 rounded-lg transition-colors"
+                title="Logout"
+              >
+                <LogOut size={18} />
+              </button>
             </div>
           </div>
         </header>

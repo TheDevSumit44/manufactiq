@@ -1,4 +1,4 @@
-import { TrendingUp, TrendingDown, AlertCircle, Zap, Shield, Clock } from "lucide-react";
+import { TrendingUp, TrendingDown, AlertCircle, Zap, Shield, Clock, MessageSquare, Upload, AlertTriangle } from "lucide-react";
 import {
   BarChart,
   Bar,
@@ -50,6 +50,23 @@ const responseTimeData = [
   { hour: "23:00", avgTime: 2.4 },
 ];
 
+const recentActivity = [
+  { id: 1, type: "question", user: "John Doe", machine: "CNC-04", text: "How to calibrate spindle offset?", timestamp: "2 mins ago", status: "helpful" },
+  { id: 2, type: "upload", user: "Engineer Mike", machine: "CNC-07", text: "Uploaded maintenance manual v2.5", timestamp: "15 mins ago", status: "success" },
+  { id: 3, type: "question", user: "Sarah Smith", machine: "CNC-11", text: "What are feed rate limits?", timestamp: "28 mins ago", status: "escalated" },
+  { id: 4, type: "feedback", user: "Tom Wilson", machine: "CNC-04", text: "Marked answer as not helpful", timestamp: "1 hour ago", status: "unhelpful" },
+  { id: 5, type: "question", user: "Lisa Brown", machine: "CNC-07", text: "How to replace coolant filter?", timestamp: "2 hours ago", status: "helpful" },
+];
+
+const unansweredTopics = [
+  { topic: "Thermal Compensation", count: 12, machines: ["CNC-04", "CNC-07"] },
+  { topic: "Advanced G-Code Cycles", count: 8, machines: ["CNC-11"] },
+  { topic: "Network Configuration", count: 6, machines: ["All"] },
+  { topic: "Error Code 2847", count: 5, machines: ["CNC-04"] },
+  { topic: "Spindle Bearing Replacement", count: 4, machines: ["CNC-07", "CNC-11"] },
+  { topic: "Servo Motor Calibration", count: 3, machines: ["CNC-07"] },
+];
+
 export default function DashboardOverview() {
   const stats = [
     {
@@ -90,6 +107,30 @@ export default function DashboardOverview() {
     },
   ];
 
+  const getActivityIcon = (type) => {
+    switch (type) {
+      case "question":
+        return <MessageSquare size={18} className="text-blue-600" />;
+      case "upload":
+        return <Upload size={18} className="text-green-600" />;
+      case "feedback":
+        return <AlertTriangle size={18} className="text-orange-600" />;
+      default:
+        return <MessageSquare size={18} className="text-gray-600" />;
+    }
+  };
+
+  const getStatusBadge = (status) => {
+    const statusConfig = {
+      helpful: { bg: "bg-green-100", text: "text-green-800", label: "Helpful" },
+      unhelpful: { bg: "bg-red-100", text: "text-red-800", label: "Not Helpful" },
+      escalated: { bg: "bg-orange-100", text: "text-orange-800", label: "Escalated" },
+      success: { bg: "bg-blue-100", text: "text-blue-800", label: "Success" },
+    };
+    const config = statusConfig[status] || statusConfig.helpful;
+    return <span className={`px-2 py-1 rounded text-xs font-semibold ${config.bg} ${config.text}`}>{config.label}</span>;
+  };
+
   return (
     <div className="p-6 overflow-y-auto h-full flex justify-center">
       <div className="max-w-full w-full space-y-8">
@@ -117,6 +158,71 @@ export default function DashboardOverview() {
             </div>
           );
         })}
+      </div>
+
+      {/* Recent Activity & Knowledge Gaps Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Recent Activity Feed */}
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <div className="mb-6">
+            <h3 className="text-lg font-bold text-gray-900">Recent Activity</h3>
+            <p className="text-sm text-gray-600">Last 5 questions, uploads & feedback</p>
+          </div>
+          <div className="space-y-4">
+            {recentActivity.map((item) => (
+              <div key={item.id} className="flex items-start gap-4 p-3 hover:bg-gray-50 rounded-lg cursor-pointer transition-colors border border-transparent hover:border-gray-200">
+                <div className="flex-shrink-0 mt-1">
+                  {getActivityIcon(item.type)}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-gray-900">{item.user}</p>
+                      <p className="text-xs text-gray-600 mt-1">{item.text}</p>
+                      <p className="text-xs text-gray-500 mt-2">{item.machine} · {item.timestamp}</p>
+                    </div>
+                    {getStatusBadge(item.status)}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button className="w-full mt-4 px-4 py-2 text-sm font-semibold text-orange-600 hover:bg-orange-50 rounded-lg border border-orange-200 transition-colors">
+            View All Activity
+          </button>
+        </div>
+
+        {/* Top Unanswered Topics */}
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <div className="mb-6">
+            <h3 className="text-lg font-bold text-gray-900">Top Knowledge Gaps</h3>
+            <p className="text-sm text-gray-600">Most frequently unanswered topics</p>
+          </div>
+          <div className="space-y-3">
+            {unansweredTopics.map((gap, idx) => (
+              <div key={idx} className="flex items-start justify-between p-3 hover:bg-gray-50 rounded-lg cursor-pointer transition-colors border border-transparent hover:border-gray-200">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 mb-1">
+                    <AlertCircle size={16} className="text-red-600 flex-shrink-0" />
+                    <p className="font-semibold text-gray-900">{gap.topic}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-600">{gap.count} unanswered questions</span>
+                    <span className="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded">
+                      {gap.machines.join(", ")}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-bold text-red-600">{gap.count}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button className="w-full mt-4 px-4 py-2 text-sm font-semibold text-orange-600 hover:bg-orange-50 rounded-lg border border-orange-200 transition-colors">
+            View all in Knowledge Gaps
+          </button>
+        </div>
       </div>
 
       {/* Charts Grid */}
