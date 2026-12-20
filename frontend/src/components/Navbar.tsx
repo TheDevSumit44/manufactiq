@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store";
-import { Menu, X, Factory } from "lucide-react";
+import { Menu, X, Factory, User, LogOut } from "lucide-react";
 import { useState } from "react";
 
 export default function Navbar() {
@@ -64,7 +64,7 @@ export default function Navbar() {
           </div>
 
           {/* Right Side - Auth */}
-          <div className="hidden lg:flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-4">
             {!isAuthenticated ? (
               <Link
                 to="/login"
@@ -74,14 +74,22 @@ export default function Navbar() {
               </Link>
             ) : (
               <>
-                <span className="text-sm text-gray-600">
-                  {user?.name}
-                </span>
+                {/* Profile Icon Button - Navigate to Settings */}
+                <Link
+                  to={user?.role === "operator" ? "/dashboard?tab=settings" : "/engineer?tab=settings"}
+                  title="Settings"
+                  className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                >
+                  <User size={20} />
+                </Link>
+                
+                {/* Logout Icon Button */}
                 <button
                   onClick={handleLogout}
-                  className="px-5 py-2 text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors"
+                  title="Logout"
+                  className="p-2 text-gray-600 hover:bg-gray-100 hover:text-red-600 rounded-lg transition-colors"
                 >
-                  Logout
+                  <LogOut size={20} />
                 </button>
               </>
             )}
@@ -120,22 +128,36 @@ export default function Navbar() {
             >
               Dashboard
             </Link>
-            <div className="border-t border-gray-200 mt-4 pt-4">
+            <div className="border-t border-gray-200 mt-4 pt-4 flex gap-2">
               {!isAuthenticated ? (
                 <Link
                   to="/login"
-                  className="block px-4 py-3 bg-black text-white font-semibold text-center rounded-lg hover:bg-gray-800 transition-colors"
+                  className="block flex-1 px-4 py-3 bg-black text-white font-semibold text-center rounded-lg hover:bg-gray-800 transition-colors"
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   Sign in
                 </Link>
               ) : (
-                <button
-                  onClick={handleLogout}
-                  className="block w-full text-left px-4 py-2 text-gray-700 hover:bg-gray-50 rounded"
-                >
-                  Logout
-                </button>
+                <>
+                  <Link
+                    to={user?.role === "operator" ? "/dashboard?tab=settings" : "/engineer?tab=settings"}
+                    title="Settings"
+                    className="flex-1 p-3 flex items-center justify-center text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <User size={20} />
+                  </Link>
+                  <button
+                    onClick={() => {
+                      handleLogout();
+                      setMobileMenuOpen(false);
+                    }}
+                    title="Logout"
+                    className="flex-1 p-3 flex items-center justify-center text-gray-600 hover:bg-gray-100 hover:text-red-600 rounded-lg transition-colors"
+                  >
+                    <LogOut size={20} />
+                  </button>
+                </>
               )}
             </div>
           </div>

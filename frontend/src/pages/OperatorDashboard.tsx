@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuthStore } from "../store";
 import { checkPermission } from "../utils/permissions";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ThumbsUp,
@@ -31,9 +31,18 @@ import DashboardSettings from "./DashboardSettings";
 export default function OperatorDashboard() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
+  const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState("ai-assistant");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
+
+  // Read tab from query parameter on mount
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    if (tabParam) {
+      setActiveTab(tabParam);
+    }
+  }, [searchParams]);
 
   return (
     <div className="h-screen flex overflow-hidden" style={{ backgroundColor: '#f5f5f5' }}>
