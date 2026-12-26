@@ -11,5 +11,9 @@ export default defineConfig({
   },
   server: {
     port: 3000,
+    middlewareMode: false,
+  },
+  define: {
+    __SERVER_FORWARD_CONSOLE__: false,
   },
 });

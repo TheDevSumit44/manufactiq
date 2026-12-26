@@ -1,27 +1,23 @@
 ﻿import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { authService, UserData } from "./services/authService";
 
 export type UserRole = "operator" | "engineer" | "admin";
-
-export interface User {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  machineId?: string;
-  lineId?: string;
-  department?: string;
-  avatar?: string;
-}
+export type User = UserData;
 
 export interface AuthState {
   isAuthenticated: boolean;
   user: User | null;
-  login: (user: User) => void;
-  logout: () => void;
+  loading: boolean;
+  error: string | null;
+  login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: () => Promise<void>;
+  register: (email: string, password: string, name: string) => Promise<void>;
+  logout: () => Promise<void>;
+  checkAuth: () => Promise<void>;
+  setError: (error: string | null) => void;
 }
 
-// Role-based permissions
 export const rolePermissions = {
   operator: {
     canViewDashboard: true,
@@ -67,21 +63,112 @@ export const rolePermissions = {
   },
 };
 
-export const useAuthStore = create<AuthState>(
+export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       isAuthenticated: false,
       user: null,
-      login: (user: User) => {
-        localStorage.setItem("user", JSON.stringify(user));
-        set({ isAuthenticated: true, user });
+      loading: false,
+      error: null,
+
+      login: async (email: string, password: string) => {
+        set({ loading: true, error: null });
+        try {
+          const user = await authService.login(email, password);
+          set({
+            isAuthenticated: true,
+            user,
+            loading: false,
+          });
+        } catch (error: any) {
+          set({
+            isAuthenticated: false,
+            error: error.message,
+            loading: false,
+          });
+          throw error;
+        }
       },
-      logout: () => {
-        localStorage.removeItem("user");
-        set({ isAuthenticated: false, user: null });
+
+      loginWithGoogle: async () => {
+        set({ loading: true, error: null });
+        try {
+          const user = await authService.loginWithGoogle();
+          set({
+            isAuthenticated: true,
+            user,
+            loading: false,
+          });
+        } catch (error: any) {
+          set({
+            isAuthenticated: false,
+            error: error.message,
+            loading: false,
+          });
+          throw error;
+        }
       },
+
+      register: async (email: string, password: string, name: string) => {
+        set({ loading: true, error: null });
+        try {
+          const user = await authService.register(email, password, name);
+          set({
+            isAuthenticated: true,
+            user,
+            loading: false,
+          });
+        } catch (error: any) {
+          set({
+            isAuthenticated: false,
+            error: error.message,
+            loading: false,
+          });
+          throw error;
+        }
+      },
+
+      logout: async () => {
+        set({ loading: true });
+        try {
+          await authService.logout();
+          set({
+            isAuthenticated: false,
+            user: null,
+            loading: false,
+            error: null,
+          });
+        } catch (error: any) {
+          set({
+            error: error.message,
+            loading: false,
+          });
+        }
+      },
+
+      checkAuth: async () => {
+        set({ loading: true });
+        try {
+          const user = await authService.getCurrentUser();
+          set({
+            isAuthenticated: !!user,
+            user: user || null,
+            loading: false,
+          });
+        } catch (error: any) {
+          set({
+            isAuthenticated: false,
+            user: null,
+            loading: false,
+          });
+        }
+      },
+
+      setError: (error: string | null) => set({ error }),
     }),
-    { name: "auth-storage" }
+    {
+      name: "auth-storage",
+    }
   )
 );
 
@@ -92,16 +179,28 @@ export interface ChatMessage {
   timestamp: number;
   machineId?: string;
   sources?: Array<{
-    doc: string;
-    page: number;
-    section: string;
-    version: string;
-    rerank_score: number;
+    chunk_id?: string | number;
+    relevance_score?: number;
+    content?: string;
+    // Legacy format support
+    doc?: string;
+    page?: number;
+    section?: string;
+    version?: string;
+    rerank_score?: number;
   }>;
   safety_verbatim?: string | null;
   citation?: string;
   query_log_id?: number;
   abstained?: boolean;
+}
+
+export interface ChatSession {
+  id: string;
+  name: string;
+  timestamp: number;
+  messageCount: number;
+  messages: ChatMessage[];
 }
 
 export interface ChatState {
@@ -111,64 +210,119 @@ export interface ChatState {
   clearMessages: () => void;
   selectedMachine: string;
   setSelectedMachine: (machineId: string) => void;
-  chatSessions: Array<{ id: string; name: string; timestamp: number; messageCount: number }>;
+  chatSessions: ChatSession[];
   addChatSession: (name: string) => void;
   loadChatSession: (sessionId: string) => void;
   deleteChatSession: (sessionId: string) => void;
+  renameChatSession: (sessionId: string, newName: string) => void;
+  currentSessionId: string | null;
+  setCurrentSessionId: (sessionId: string | null) => void;
 }
 
-export const useChatStore = create<ChatState>((set) => ({
-  messages: [],
-  selectedMachine: "CNC-04",
-  chatSessions: [],
-
-  addMessage: (message) =>
-    set((state) => ({
-      messages: [
-        ...state.messages,
-        {
-          id: Math.random().toString(36).substr(2, 9),
-          timestamp: Date.now(),
-          ...message,
-        },
-      ],
-    })),
-
-  updateMessage: (id, updates) =>
-    set((state) => ({
-      messages: state.messages.map((msg) =>
-        msg.id === id ? { ...msg, ...updates } : msg
-      ),
-    })),
-
-  clearMessages: () => set({ messages: [] }),
-  
-  setSelectedMachine: (machineId) => set({ selectedMachine: machineId }),
-
-  addChatSession: (name) =>
-    set((state) => ({
-      chatSessions: [
-        {
-          id: Math.random().toString(36).substr(2, 9),
-          name,
-          timestamp: Date.now(),
-          messageCount: state.messages.length,
-        },
-        ...state.chatSessions,
-      ],
+export const useChatStore = create<ChatState>()(
+  persist(
+    (set, get) => ({
       messages: [],
-    })),
+      selectedMachine: "CNC-04",
+      chatSessions: [],
+      currentSessionId: null,
 
-  loadChatSession: (sessionId) => {
-    // This would load from storage in a real app
-    set({ messages: [] });
-  },
+      addMessage: (message) =>
+        set((state) => {
+          const newMessages = [
+            ...state.messages,
+            {
+              id: Math.random().toString(36).substr(2, 9),
+              timestamp: Date.now(),
+              ...message,
+            },
+          ];
 
-  deleteChatSession: (sessionId) =>
-    set((state) => ({
-      chatSessions: state.chatSessions.filter((s) => s.id !== sessionId),
-    })),
-}));
+          // Update current session's messages if one is active
+          if (state.currentSessionId) {
+            return {
+              messages: newMessages,
+              chatSessions: state.chatSessions.map((session) =>
+                session.id === state.currentSessionId
+                  ? { ...session, messages: newMessages, messageCount: newMessages.length }
+                  : session
+              ),
+            };
+          }
+
+          return { messages: newMessages };
+        }),
+
+      updateMessage: (id, updates) =>
+        set((state) => ({
+          messages: state.messages.map((msg) =>
+            msg.id === id ? { ...msg, ...updates } : msg
+          ),
+        })),
+
+      clearMessages: () => set({ messages: [] }),
+
+      setSelectedMachine: (machineId) => set({ selectedMachine: machineId }),
+
+      addChatSession: (name) =>
+        set((state) => {
+          const newSession: ChatSession = {
+            id: Math.random().toString(36).substr(2, 9),
+            name,
+            timestamp: Date.now(),
+            messageCount: 0,
+            messages: [],
+          };
+
+          return {
+            chatSessions: [newSession, ...state.chatSessions],
+            messages: [],
+            currentSessionId: newSession.id,
+          };
+        }),
+
+      loadChatSession: (sessionId) => {
+        set((state) => {
+          const session = state.chatSessions.find((s) => s.id === sessionId);
+          return {
+            messages: session?.messages || [],
+            currentSessionId: sessionId,
+          };
+        });
+      },
+
+      deleteChatSession: (sessionId) =>
+        set((state) => ({
+          chatSessions: state.chatSessions.filter((s) => s.id !== sessionId),
+          currentSessionId: state.currentSessionId === sessionId ? null : state.currentSessionId,
+          messages: state.currentSessionId === sessionId ? [] : state.messages,
+        })),
+
+      renameChatSession: (sessionId, newName) =>
+        set((state) => ({
+          chatSessions: state.chatSessions.map((session) =>
+            session.id === sessionId ? { ...session, name: newName } : session
+          ),
+        })),
+
+      setCurrentSessionId: (sessionId) => {
+        set((state) => {
+          if (sessionId) {
+            const session = state.chatSessions.find((s) => s.id === sessionId);
+            return {
+              currentSessionId: sessionId,
+              messages: session?.messages || [],
+            };
+          }
+          return { currentSessionId: null };
+        });
+      },
+    }),
+    {
+      name: "chat-storage",
+    }
+  )
+);
 
 export interface Document {
   id: number;
@@ -201,3 +355,20 @@ export const useDocumentStore = create<DocumentState>((set) => ({
   setLoading: (loading) => set({ loading }),
   setError: (error) => set({ error }),
 }));
+
+export interface UIState {
+  activeTab: string;
+  setActiveTab: (tab: string) => void;
+}
+
+export const useUIStore = create<UIState>()(
+  persist(
+    (set) => ({
+      activeTab: "ai-assistant",
+      setActiveTab: (tab) => set({ activeTab: tab }),
+    }),
+    {
+      name: "ui-storage",
+    }
+  )
+);

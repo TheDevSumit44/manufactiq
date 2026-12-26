@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuthStore } from "../store";
+import { useAuth } from "../contexts/AuthContext";
 import { Mail, Lock, ArrowRight, Factory, Eye, EyeOff, ArrowLeft, Zap, BookOpen, Headphones } from "lucide-react";
 
 export default function Login() {
@@ -10,8 +10,26 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [selectedRole, setSelectedRole] = useState<"operator" | "engineer" | "admin">("operator");
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [errorTimeout, setErrorTimeout] = useState<NodeJS.Timeout | null>(null);
   const navigate = useNavigate();
-  const { login } = useAuthStore();
+  const { login, loginWithGoogle, error, clearError, currentUser, userProfile } = useAuth();
+
+  // Clear error only on initial mount, not on every render
+  useEffect(() => {
+    clearError();
+    return () => {
+      if (errorTimeout) clearTimeout(errorTimeout);
+    };
+  }, []); // Empty dependency array - only runs once on mount
+
+  // Auto-redirect when user is authenticated AND has profile
+  // But DON'T clear error when currentUser becomes null (this is part of error flow)
+  useEffect(() => {
+    if (currentUser && userProfile && !localError) {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [currentUser, userProfile, navigate, localError]);
 
   const handleNext = (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,24 +38,36 @@ export default function Login() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) return;
 
-    // Mock login with role selection
-    const user = {
-      id: Math.random().toString(36).substr(2, 9),
-      name: email.split('@')[0],
-      email: email,
-      role: selectedRole,
-      machineId: selectedRole === "operator" ? "CNC-04" : undefined,
-      lineId: selectedRole === "operator" ? "Line-2" : undefined,
-      department: selectedRole === "engineer" ? "Manufacturing Engineering" : "Shop Floor",
-      avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${email}`,
-    };
+    try {
+      await login(email, password);
+      // Redirect handled by useEffect watching currentUser
+    } catch (err) {
+      // Error handled in context
+    }
+  };
 
-    login(user);
-    navigate("/dashboard");
+  const handleGoogleLogin = async () => {
+    try {
+      setLocalError(null);
+      if (errorTimeout) clearTimeout(errorTimeout);
+      // On Login, pass the selected role for validation
+      await loginWithGoogle(selectedRole);
+      // Redirect handled by useEffect watching currentUser
+    } catch (err: any) {
+      // Error is set in context, but also set local for display
+      const errorMsg = err?.message || `Email cannot use ${selectedRole} role. Please use Operator role instead.`;
+      setLocalError(errorMsg);
+      
+      // Auto-clear error after 10 seconds
+      const timeout = setTimeout(() => {
+        setLocalError(null);
+      }, 10000);
+      setErrorTimeout(timeout);
+    }
   };
 
   return (
@@ -61,6 +91,13 @@ export default function Login() {
             </div>
           </div>
 
+          {/* Error Message */}
+          {(localError || error) && (
+            <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm mb-4">
+              {localError || error}
+            </div>
+          )}
+
           {/* Step 1: Role Selection */}
           {step === 1 && (
             <form onSubmit={handleNext} className="space-y-5">
@@ -78,7 +115,11 @@ export default function Login() {
                     <button
                       key={role.id}
                       type="button"
-                      onClick={() => setSelectedRole(role.id as any)}
+                      onClick={() => {
+                        setSelectedRole(role.id as any);
+                        setLocalError(null);
+                        clearError();
+                      }}
                       className={`p-3 rounded-lg border-2 transition-all ${
                         selectedRole === role.id
                           ? "border-orange-500 bg-orange-50"
@@ -120,7 +161,7 @@ export default function Login() {
               </button>
 
               {/* Sign Up Link */}
-              <p className="text-center text-gray-600">
+              <p className="text-center text-gray-600 text-sm">
                 Don't have an account?{" "}
                 <Link to="/signup" className="font-semibold text-orange-600 hover:text-orange-700">
                   Sign up for free
@@ -197,14 +238,6 @@ export default function Login() {
                   <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
                 </button>
               </div>
-
-              {/* Sign Up Link */}
-              <p className="text-center text-gray-600">
-                Don't have an account?{" "}
-                <Link to="/signup" className="font-semibold text-orange-600 hover:text-orange-700">
-                  Sign up for free
-                </Link>
-              </p>
             </form>
           )}
 
@@ -213,50 +246,27 @@ export default function Login() {
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-gray-200"></div>
             </div>
-            <div className="relative flex justify-center text-sm">
-              <span className="px-4 bg-white text-gray-500">Or continue with</span>
-            </div>
           </div>
 
-          {/* Social Login */}
-          <div className="grid grid-cols-2 gap-3">
-            <button className="flex items-center justify-center gap-2 py-3 px-4 border-2 border-gray-200 rounded-xl hover:bg-gray-50 transition-colors font-semibold text-gray-700">
-              <svg className="w-5 h-5" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-              </svg>
-              Google
-            </button>
-            <button className="flex items-center justify-center gap-2 py-3 px-4 border-2 border-gray-200 rounded-xl hover:bg-gray-50 transition-colors font-semibold text-gray-700">
-              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
-              </svg>
-              GitHub
-            </button>
-          </div>
-
-          {/* Sign Up Link */}
-          <p className="mt-8 text-center text-gray-600">
-            Don't have an account?{" "}
-            <Link to="/signup" className="font-semibold text-orange-600 hover:text-orange-700">
-              Sign up for free
-            </Link>
-          </p>
+          {/* Social Login - Google Full Width */}
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            className="w-full flex items-center justify-center gap-2 py-3 px-6 border-2 border-gray-200 rounded-xl hover:bg-gray-50 transition-colors font-semibold text-gray-700"
+          >
+            <svg className="w-5 h-5" viewBox="0 0 24 24">
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+            </svg>
+            Continue with Google
+          </button>
         </div>
       </div>
 
       {/* Right Side - Hero Section */}
       <div className="hidden lg:flex flex-1 relative overflow-hidden bg-gradient-to-br from-slate-950 to-black">
-        {/* Grid Background */}
-        <div className="absolute inset-0 bg-grid-pattern opacity-10"></div>
-        <div className="absolute inset-0" style={{
-          backgroundImage: `linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), 
-                            linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px)`,
-          backgroundSize: '40px 40px'
-        }}></div>
-
         {/* Content */}
         <div className="relative z-10 w-full h-full flex flex-col justify-between p-12">
           {/* Top - Logo */}
@@ -278,30 +288,30 @@ export default function Login() {
             {/* Feature Cards */}
             <div className="grid grid-cols-3 gap-4">
               {/* Feature 1 */}
-              <div className="bg-black/40 border border-slate-800 rounded-xl p-5 hover:border-orange-500 transition-colors group">
+              <div className="bg-slate-800 rounded-xl p-5 hover:bg-slate-700 transition-colors group">
                 <div className="w-10 h-10 bg-orange-500/20 rounded-lg flex items-center justify-center mb-3 group-hover:bg-orange-500/30 transition-colors">
                   <Zap size={20} className="text-orange-400" />
                 </div>
                 <h3 className="text-white font-semibold mb-1">AI Assistant</h3>
-                <p className="text-sm text-gray-400">Smart analytics & recommendations</p>
+                <p className="text-sm text-gray-300">Smart analytics & recommendations</p>
               </div>
 
               {/* Feature 2 */}
-              <div className="bg-black/40 border border-slate-800 rounded-xl p-5 hover:border-orange-500 transition-colors group">
+              <div className="bg-slate-800 rounded-xl p-5 hover:bg-slate-700 transition-colors group">
                 <div className="w-10 h-10 bg-orange-500/20 rounded-lg flex items-center justify-center mb-3 group-hover:bg-orange-500/30 transition-colors">
                   <BookOpen size={20} className="text-orange-400" />
                 </div>
                 <h3 className="text-white font-semibold mb-1">Knowledge Base</h3>
-                <p className="text-sm text-gray-400">Learn from your operations</p>
+                <p className="text-sm text-gray-300">Learn from your operations</p>
               </div>
 
               {/* Feature 3 */}
-              <div className="bg-black/40 border border-slate-800 rounded-xl p-5 hover:border-orange-500 transition-colors group">
+              <div className="bg-slate-800 rounded-xl p-5 hover:bg-slate-700 transition-colors group">
                 <div className="w-10 h-10 bg-orange-500/20 rounded-lg flex items-center justify-center mb-3 group-hover:bg-orange-500/30 transition-colors">
                   <Headphones size={20} className="text-orange-400" />
                 </div>
                 <h3 className="text-white font-semibold mb-1">24/7 Support</h3>
-                <p className="text-sm text-gray-400">Real-time assistance available</p>
+                <p className="text-sm text-gray-300">Real-time assistance available</p>
               </div>
             </div>
           </div>

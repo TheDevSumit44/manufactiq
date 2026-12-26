@@ -17,6 +17,9 @@ class Document(Base):
     
     # Metadata
     machine_code = Column(String, nullable=True)  # CNC-04, CNC-07, etc.
+    machine_type = Column(String, nullable=True)  # CNC Lathe, CNC Mill, 3D Printer, etc.
+    machine_name = Column(String, nullable=True)  # Faas CNC Lathe, Haas Mini Mill, etc.
+    machine_info = Column(Text, nullable=True)  # Basic specs, model number, etc.
     category = Column(String, nullable=True)  # maintenance_manual, operation_guide, etc.
     description = Column(Text, nullable=True)
     
@@ -24,6 +27,11 @@ class Document(Base):
     status = Column(String, default="processing")  # processing, indexed, failed
     processing_progress = Column(Float, default=0.0)  # 0-100
     error_message = Column(Text, nullable=True)
+    
+    # RAG indexing
+    is_indexed = Column(Boolean, default=False)  # For RAG retrieval
+    num_chunks = Column(Integer, nullable=True)  # Number of text chunks
+    embedding_dim = Column(Integer, nullable=True)  # Embedding dimension
     
     # Timestamps
     created_by = Column(String, nullable=False)  # username/engineer name

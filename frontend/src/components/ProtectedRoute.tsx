@@ -1,5 +1,5 @@
 import { Navigate } from "react-router-dom";
-import { useAuthStore } from "../store";
+import { useAuth } from "../contexts/AuthContext";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -10,15 +10,16 @@ export default function ProtectedRoute({
   children,
   requiredRole,
 }: ProtectedRouteProps) {
-  const { isAuthenticated, user } = useAuthStore();
+  const { currentUser, userProfile } = useAuth();
 
-  if (!isAuthenticated) {
+  // No loading state - just check auth immediately
+  if (!currentUser) {
     return <Navigate to="/login" replace />;
   }
 
-  if (requiredRole) {
+  if (requiredRole && userProfile) {
     const allowedRoles = Array.isArray(requiredRole) ? requiredRole : [requiredRole];
-    if (!allowedRoles.includes(user?.role!) && user?.role !== "admin") {
+    if (!allowedRoles.includes(userProfile.role) && userProfile.role !== "admin") {
       return <Navigate to="/dashboard" replace />;
     }
   }

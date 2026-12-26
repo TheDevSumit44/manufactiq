@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
-import { useAuthStore } from "../store";
+import { useAuth } from "../contexts/AuthContext";
 import { checkPermission } from "../utils/permissions";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { useUIStore } from "../store";
 import {
   AlertCircle,
   ThumbsUp,
@@ -31,19 +32,10 @@ import DashboardSettings from "./DashboardSettings";
 
 export default function OperatorDashboard() {
   const navigate = useNavigate();
-  const { user } = useAuthStore();
-  const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState("ai-assistant");
+  const { userProfile, logout } = useAuth();
+  const { activeTab, setActiveTab } = useUIStore();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
-
-  // Read tab from query parameter on mount
-  useEffect(() => {
-    const tabParam = searchParams.get("tab");
-    if (tabParam) {
-      setActiveTab(tabParam);
-    }
-  }, [searchParams]);
 
   return (
     <div className="h-screen flex overflow-hidden" style={{ backgroundColor: '#f5f5f5' }}>
@@ -102,7 +94,7 @@ export default function OperatorDashboard() {
               <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3 px-3">Workspace</p>
             )}
             <ul className="space-y-1">
-              {checkPermission(user?.role!, "canViewDashboard") && (
+              {checkPermission(userProfile?.role!, "canViewDashboard") && (
                 <li>
                   <button 
                     onClick={() => setActiveTab("overview")}
@@ -120,7 +112,7 @@ export default function OperatorDashboard() {
                 </li>
               )}
               
-              {checkPermission(user?.role!, "canViewAI") && (
+              {checkPermission(userProfile?.role!, "canViewAI") && (
                 <li>
                   <button
                     onClick={() => setActiveTab("ai-assistant")}
@@ -138,7 +130,7 @@ export default function OperatorDashboard() {
                 </li>
               )}
               
-              {checkPermission(user?.role!, "canViewDocuments") && (
+              {checkPermission(userProfile?.role!, "canViewDocuments") && (
                 <li>
                   <button 
                     onClick={() => setActiveTab("documents")}
@@ -156,7 +148,7 @@ export default function OperatorDashboard() {
                 </li>
               )}
               
-              {checkPermission(user?.role!, "canViewKnowledgeGaps") && (
+              {checkPermission(userProfile?.role!, "canViewKnowledgeGaps") && (
                 <li>
                   <button 
                     onClick={() => setActiveTab("knowledge-gaps")}
@@ -174,7 +166,7 @@ export default function OperatorDashboard() {
                 </li>
               )}
               
-              {checkPermission(user?.role!, "canViewFeedback") && (
+              {checkPermission(userProfile?.role!, "canViewFeedback") && (
                 <li>
                   <button 
                     onClick={() => setActiveTab("feedback")}
@@ -192,7 +184,7 @@ export default function OperatorDashboard() {
                 </li>
               )}
               
-              {checkPermission(user?.role!, "canViewEvaluation") && (
+              {checkPermission(userProfile?.role!, "canViewEvaluation") && (
                 <li>
                   <button 
                     onClick={() => setActiveTab("evaluation")}
@@ -261,7 +253,7 @@ export default function OperatorDashboard() {
             <div className="flex items-center gap-2 px-3 py-1.5 bg-orange-100 rounded-lg">
               <div className="w-2 h-2 bg-orange-600 rounded-full"></div>
               <span className="text-xs font-semibold text-orange-900 uppercase tracking-wide">
-                {user?.role}
+                {userProfile?.role}
               </span>
             </div>
 
@@ -322,21 +314,20 @@ export default function OperatorDashboard() {
               )}
             </div>
 
-            {/* User Profile */}
+            {/* userProfile Profile */}
             <div className="flex items-center gap-3 pl-4 border-l border-gray-200">
               <div className="text-right">
-                <p className="text-sm font-semibold text-gray-900">{user?.name}</p>
+                <p className="text-sm font-semibold text-gray-900">{userProfile?.name}</p>
               </div>
               <img 
-                src={user?.avatar} 
-                alt={user?.name}
+                src={userProfile?.avatar} 
+                alt={userProfile?.name}
                 className="w-8 h-8 rounded-full border-2 border-orange-200"
               />
               {/* Logout Icon Button */}
               <button 
-                onClick={() => {
-                  const { logout } = useAuthStore.getState();
-                  logout();
+                onClick={async () => {
+                  await logout();
                   navigate("/");
                 }}
                 className="ml-2 p-2 text-gray-600 hover:bg-gray-100 hover:text-red-600 rounded-lg transition-colors"

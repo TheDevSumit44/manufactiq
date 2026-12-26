@@ -23,6 +23,9 @@ class DocumentResponse(BaseModel):
     file_size: int
     file_type: str
     machine_code: Optional[str] = None
+    machine_type: Optional[str] = None
+    machine_name: Optional[str] = None
+    machine_info: Optional[str] = None
     category: Optional[str] = None
     description: Optional[str] = None
     status: str
@@ -53,6 +56,8 @@ class DocumentListResponse(BaseModel):
     file_type: str
     file_size: int
     machine_code: Optional[str] = None
+    machine_type: Optional[str] = None
+    machine_name: Optional[str] = None
     category: Optional[str] = None
     status: str
     processing_progress: float
@@ -66,8 +71,35 @@ class DocumentListResponse(BaseModel):
 
 class DocumentUpdateRequest(BaseModel):
     machine_code: Optional[str] = None
+    machine_type: Optional[str] = None
+    machine_name: Optional[str] = None
+    machine_info: Optional[str] = None
     category: Optional[str] = None
     description: Optional[str] = None
+
+
+class EngineerDocumentUploadRequest(BaseModel):
+    machine_type: str  # CNC Lathe, CNC Mill, etc.
+    machine_name: str  # Faas CNC Lathe, Haas Mini Mill, etc.
+    machine_info: Optional[str] = None  # Basic specs
+    category: Optional[str] = "operation_guide"  # maintenance_manual, operation_guide, etc.
+    description: Optional[str] = None
+
+
+class MachineInfo(BaseModel):
+    machine_type: str
+    machine_name: str
+    document_count: int
+    
+    class Config:
+        from_attributes = True
+
+
+class ChatRequest(BaseModel):
+    query: str  # The user's question
+    document_id: str  # ID of the document to query
+    machine_type: Optional[str] = None  # Machine type filter
+    machine_name: Optional[str] = None  # Machine name filter
 
 
 class VersionRollbackRequest(BaseModel):

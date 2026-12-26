@@ -1,11 +1,17 @@
 import os
+import os
 import shutil
+import uuid
 from pathlib import Path
 from datetime import datetime
 from fastapi import UploadFile
 from sqlalchemy.orm import Session
 from models import Document, DocumentVersion, KnowledgeEntry
-import uuid
+# Optional Firestore service (may not be installed)
+try:
+    from firestore_service import FirestoreService
+except ImportError:
+    pass
 
 UPLOAD_DIR = os.getenv("UPLOAD_DIR", "./uploads")
 ALLOWED_EXTENSIONS = os.getenv("ALLOWED_EXTENSIONS", "pdf,docx,doc,txt,md").split(",")
@@ -84,41 +90,88 @@ class DocumentService:
 
     @staticmethod
     async def process_document(document_id: str, db: Session) -> None:
-        """Simulate document processing (indexing)"""
+        """
+        Process document for RAG: extract, chunk, embed, index with FAISS
+        """
+        from rag_service import RAGService
+        
         document = db.query(Document).filter(Document.id == document_id).first()
         if not document:
             return
 
         try:
+            print(f"\n{'='*60}")
+            print(f"🔄 RAG Processing Document: {document_id}")
+            print(f"{'='*60}\n")
+            
             # Step 1: Extract content (10%)
+            print("Step 1/5: Extracting PDF...")
             document.processing_progress = 10.0
             db.commit()
-            await DocumentService._simulate_processing_delay(0.5)
 
             # Step 2: Analyze structure (30%)
+            print("Step 2/5: Chunking text...")
             document.processing_progress = 30.0
             db.commit()
-            await DocumentService._simulate_processing_delay(0.5)
 
             # Step 3: Extract knowledge (60%)
+            print("Step 3/5: Generating embeddings...")
             document.processing_progress = 60.0
             db.commit()
-            await DocumentService._simulate_processing_delay(0.5)
 
             # Step 4: Index content (90%)
+            print("Step 4/5: Creating FAISS index...")
+            result = await RAGService.process_document(
+                document_id,
+                document.file_path,
+                document.machine_type or "unknown",
+                db
+            )
             document.processing_progress = 90.0
             db.commit()
-            await DocumentService._simulate_processing_delay(0.5)
 
             # Step 5: Complete (100%)
+            print("Step 5/5: Finalizing...")
             document.processing_progress = 100.0
             document.status = "indexed"
+            document.is_indexed = True
+            document.num_chunks = result.get("chunks", 0)
+            document.embedding_dim = result.get("embedding_dim", 384)
             db.commit()
+            
+            # Try to save to Firestore (optional)
+            try:
+                from firestore_service import FirestoreService as FS
+                FS.update_document_status(
+                    document_id,
+                    "indexed",
+                    is_indexed=True,
+                    num_chunks=document.num_chunks
+                )
+            except:
+                pass  # Firestore not available
+            
+            print(f"✅ Document processing complete!")
+            print(f"   - Status: {document.status}")
+            print(f"   - Chunks: {document.num_chunks}")
+            print(f"   - Ready for RAG queries\n")
 
         except Exception as e:
+            print(f"❌ Error processing document: {e}\n")
             document.status = "failed"
             document.error_message = str(e)
+            document.processing_progress = 0.0
             db.commit()
+            
+            # Try to update Firestore with error (optional)
+            try:
+                from firestore_service import FirestoreService as FS
+                FS.update_document_status(
+                    document_id,
+                    "failed"
+                )
+            except:
+                pass  # Firestore not available
 
     @staticmethod
     async def _simulate_processing_delay(seconds: float) -> None:

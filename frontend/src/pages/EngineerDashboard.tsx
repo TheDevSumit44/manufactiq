@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
-import { useAuthStore, useDocumentStore } from "../store";
+import { useAuth } from "../contexts/AuthContext";
+import { useDocumentStore } from "../store";
 import { api } from "../api";
 import {
   Upload,
@@ -11,9 +12,10 @@ import {
   BarChart3,
   HardDrive,
 } from "lucide-react";
+import DocumentUploadManager from "../components/DocumentUploadManager";
 
 export default function EngineerDashboard() {
-  const { user } = useAuthStore();
+  const { userProfile } = useAuth();
   const { loading, setLoading, setError, error } = useDocumentStore();
   const [machineId, setMachineId] = useState("CNC-04");
   const [version, setVersion] = useState("v1.0");
@@ -166,162 +168,8 @@ export default function EngineerDashboard() {
           </div>
         </div>
 
-        {/* Upload Section */}
-        <div className="bg-white rounded-xl shadow border border-gray-200 p-8 mb-8">
-          <h2 className="text-2xl font-bold text-gray-900 mb-6">
-            Upload Manual or SOP
-          </h2>
-
-          <form onSubmit={handleUpload} className="space-y-6">
-            <div className="grid md:grid-cols-2 gap-6">
-              {/* Machine ID */}
-              <div>
-                <label className="block text-sm font-semibold text-gray-900 mb-2">
-                  Machine ID
-                </label>
-                <select
-                  value={machineId}
-                  onChange={(e) => setMachineId(e.target.value)}
-                  className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-primary-500 focus:outline-none"
-                >
-                  <option value="CNC-04">CNC-04 (Haas VF-2)</option>
-                  <option value="CNC-07">CNC-07 (Fanuc Robodrill)</option>
-                  <option value="CNC-11">CNC-11 (Haas ST-20)</option>
-                </select>
-              </div>
-
-              {/* Version */}
-              <div>
-                <label className="block text-sm font-semibold text-gray-900 mb-2">
-                  Version
-                </label>
-                <input
-                  type="text"
-                  value={version}
-                  onChange={(e) => setVersion(e.target.value)}
-                  placeholder="v1.0"
-                  className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-primary-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Section Hint */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">
-                Section/Category
-              </label>
-              <input
-                type="text"
-                value={sectionHint}
-                onChange={(e) => setSectionHint(e.target.value)}
-                placeholder="e.g., Maintenance & Faults, Safety Procedures"
-                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-primary-500 focus:outline-none"
-              />
-            </div>
-
-            {/* File Upload */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-900 mb-2">
-                PDF File
-              </label>
-              <div
-                className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-primary-500 transition-colors"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".pdf"
-                  onChange={handleFileSelect}
-                  className="hidden"
-                />
-                <Upload className="mx-auto text-gray-400 mb-3" size={32} />
-                <p className="text-sm font-semibold text-gray-900">
-                  {selectedFile ? selectedFile.name : "Click to select PDF"}
-                </p>
-                <p className="text-xs text-gray-500 mt-1">
-                  or drag and drop your file
-                </p>
-              </div>
-            </div>
-
-            {/* Error Message */}
-            {error && (
-              <div className="bg-red-50 border-l-4 border-red-500 p-4 rounded flex items-start gap-3">
-                <AlertCircle className="text-red-500 flex-shrink-0 mt-0.5" size={20} />
-                <div>
-                  <p className="font-semibold text-red-900">{error}</p>
-                </div>
-              </div>
-            )}
-
-            {/* Submit Button */}
-            <button
-              type="submit"
-              disabled={loading || !selectedFile}
-              className="w-full bg-primary-500 hover:bg-primary-600 disabled:bg-gray-400 text-white font-bold py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="animate-spin" size={20} />
-                  Uploading...
-                </>
-              ) : (
-                <>
-                  <Upload size={20} />
-                  Upload Document
-                </>
-              )}
-            </button>
-          </form>
-        </div>
-
-        {/* Uploaded Files */}
-        {uploadedFiles.length > 0 && (
-          <div className="bg-white rounded-xl shadow border border-gray-200 p-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-6">
-              Recently Uploaded
-            </h2>
-            <div className="space-y-4">
-              {uploadedFiles.map((file, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-start gap-4 p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-                >
-                  <FileText className="text-primary-500 flex-shrink-0 mt-1" size={24} />
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <p className="font-semibold text-gray-900">
-                        {file.filename}
-                      </p>
-                      <CheckCircle className="text-green-500" size={18} />
-                    </div>
-                    <div className="grid grid-cols-3 gap-4 text-sm text-gray-600 mt-2">
-                      <div>
-                        <span className="text-xs text-gray-500">Machine</span>
-                        <p className="font-semibold text-gray-900">
-                          {file.machine_id}
-                        </p>
-                      </div>
-                      <div>
-                        <span className="text-xs text-gray-500">Version</span>
-                        <p className="font-semibold text-gray-900">
-                          {file.version}
-                        </p>
-                      </div>
-                      <div>
-                        <span className="text-xs text-gray-500">Chunks</span>
-                        <p className="font-semibold text-gray-900">
-                          {file.chunks_created}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* New Document Upload Manager */}
+        <DocumentUploadManager />
 
         {/* Info Section */}
         <div className="mt-8 grid md:grid-cols-2 gap-6">

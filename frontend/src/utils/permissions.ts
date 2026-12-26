@@ -1,8 +1,9 @@
-import { UserRole, rolePermissions } from "../store";
+import { UserRole, rolePermissions } from "./rolePermissions";
 
 export type Permission = keyof typeof rolePermissions[UserRole];
 
-export const checkPermission = (role: UserRole, permission: Permission): boolean => {
+export const checkPermission = (role: UserRole | undefined, permission: Permission): boolean => {
+  if (!role) return false;
   return rolePermissions[role][permission] ?? false;
 };
 

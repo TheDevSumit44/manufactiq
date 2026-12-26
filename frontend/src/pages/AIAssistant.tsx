@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect } from "react";
+import axios from "axios";
+import { useAuth } from "../contexts/AuthContext";
 import { useChatStore } from "../store";
 import {
   Loader2,
@@ -7,12 +9,15 @@ import {
   X,
   MessageCircle,
   Clock,
+  Edit2,
+  Trash2,
+  Eye,
 } from "lucide-react";
-import AnswerContent from "../components/AnswerContent";
-import SourcePanel from "../components/SourcePanel";
-import InsufficientEvidenceState from "../components/InsufficientEvidenceState";
-import SuggestedQuestions from "../components/SuggestedQuestions";
 import MachineInfo from "../components/MachineInfo";
+import MachineSelector from "../components/MachineSelector";
+import SourceModal from "../components/SourceModal";
+import RichTextRenderer from "../components/RichTextRenderer";
+import { saveChat, submitFeedback } from "../utils/firestore";
 
 const SUGGESTED_QUESTIONS = [
   "What should I check if spindle overheats?",
@@ -30,27 +35,37 @@ const MACHINE_INFO = {
 };
 
 export default function AIAssistant() {
+  const { currentUser } = useAuth();
   const {
     messages,
     addMessage,
-    selectedMachine,
-    setSelectedMachine,
     chatSessions,
     addChatSession,
     deleteChatSession,
+    renameChatSession,
+    currentSessionId,
+    setCurrentSessionId,
   } = useChatStore();
 
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [newChatName, setNewChatName] = useState("");
-  const [showNewChatInput, setShowNewChatInput] = useState(false);
-  const [machineOptions] = useState([
-    { id: "CNC-04", label: "CNC-04 (Haas VF-2)" },
-    { id: "CNC-07", label: "CNC-07 (Fanuc Robodrill)" },
-    { id: "CNC-11", label: "CNC-11 (Haas ST-20)" },
-  ]);
+  const [selectedDocumentId, setSelectedDocumentId] = useState<string>("");
+  const [selectedMachineType, setSelectedMachineType] = useState<string>("");
+  const [selectedMachineName, setSelectedMachineName] = useState<string>("");
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editingSessionName, setEditingSessionName] = useState("");
+  const [sourceModalOpen, setSourceModalOpen] = useState(false);
+  const [selectedSourceChunks, setSelectedSourceChunks] = useState<any[]>([]);
+  const [chatIdMap, setChatIdMap] = useState<Map<number, string>>(new Map()); // Map query_log_id to firestore chat_id
 
   const answerScrollRef = useRef<HTMLDivElement>(null);
+
+  // Handle machine selection from MachineSelector
+  const handleMachineSelect = (machineType: string, machineName: string, documentId: string) => {
+    setSelectedMachineType(machineType);
+    setSelectedMachineName(machineName);
+    setSelectedDocumentId(documentId);
+  };
 
   // Auto-scroll to latest message
   useEffect(() => {
@@ -59,9 +74,42 @@ export default function AIAssistant() {
     }
   }, [messages]);
 
+  const handleNewChat = () => {
+    const chatName = `Chat ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+    addChatSession(chatName);
+  };
+
+  const handleDeleteSession = (sessionId: string) => {
+    if (confirm("Are you sure you want to delete this chat?")) {
+      deleteChatSession(sessionId);
+    }
+  };
+
+  const handleRenameSession = (sessionId: string, currentName: string) => {
+    setEditingSessionId(sessionId);
+    setEditingSessionName(currentName);
+  };
+
+  const saveSessionName = (sessionId: string) => {
+    if (editingSessionName.trim()) {
+      renameChatSession(sessionId, editingSessionName);
+    }
+    setEditingSessionId(null);
+    setEditingSessionName("");
+  };
+
+  const handleLoadSession = (sessionId: string) => {
+    setCurrentSessionId(sessionId);
+  };
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || loading) return;
+    if (!input.trim() || loading || !selectedDocumentId) {
+      if (!selectedDocumentId) {
+        alert("Please select a machine and document first.");
+      }
+      return;
+    }
 
     const userMessage = input;
     setInput("");
@@ -70,32 +118,61 @@ export default function AIAssistant() {
     addMessage({
       role: "user",
       content: userMessage,
-      machineId: selectedMachine,
+      machineId: selectedMachineName,
     });
 
     setLoading(true);
+    const startTime = Date.now();
 
     try {
-      // Simulate API call - replace with real backend
-      const response = (await simulateAssistantResponse()) as any;
+      // Call real backend RAG endpoint
+      const response = await axios.post("http://localhost:8000/api/chat", {
+        query: userMessage,
+        document_id: selectedDocumentId,
+        machine_type: selectedMachineType,
+        machine_name: selectedMachineName,
+      });
 
-      addMessage({
-        role: "assistant",
-        content: response.answer,
-        machineId: selectedMachine,
-        sources: response.sources,
-        safety_verbatim: response.safety_verbatim,
-        citation: response.citation,
-        query_log_id: response.query_log_id,
-        abstained: response.abstained,
-      });
+      const data = response.data;
+      const responseTimeMs = Date.now() - startTime;
+
+      const assistantMessage = {
+        role: "assistant" as const,
+        content: data.answer || data.response || "No answer generated",
+        machineId: selectedMachineName,
+        sources: data.source_chunks || [],
+        safety_verbatim: data.safety_warnings,
+        citation: data.citation,
+        query_log_id: data.query_log_id || Math.floor(Math.random() * 10000),
+        abstained: data.abstained || false,
+      };
+
+      addMessage(assistantMessage);
+
+      // Save to Firestore
+      if (currentUser) {
+        try {
+          const firestoreChatId = await saveChat(
+            currentUser.uid,
+            selectedDocumentId,
+            selectedMachineType,
+            selectedMachineName,
+            userMessage,
+            data.answer || data.response || "",
+            data.source_chunks || [],
+            responseTimeMs
+          );
+          
+          // Map query_log_id to firestore chat_id for feedback
+          const newMap = new Map(chatIdMap);
+          newMap.set(assistantMessage.query_log_id as number, firestoreChatId);
+          setChatIdMap(newMap);
+        } catch (err) {
+          // Firestore optional
+        }
+      }
     } catch (error) {
-      console.error("Error:", error);
-      addMessage({
-        role: "assistant",
-        content: "Sorry, I encountered an error. Please try again.",
-        machineId: selectedMachine,
-      });
+      // Handle error
     } finally {
       setLoading(false);
     }
@@ -103,15 +180,51 @@ export default function AIAssistant() {
 
   const handleEscalate = async () => {
     alert("Escalating to engineer...");
-    // Will integrate with backend later
   };
 
   const handleFeedback = async (queryLogId: number, rating: string) => {
     console.log(`Feedback: ${rating} for query ${queryLogId}`);
-    // Will integrate with backend later
+    
+    if (!currentUser) {
+      alert("Must be logged in to provide feedback");
+      return;
+    }
+
+    const chatId = chatIdMap.get(queryLogId);
+    if (!chatId) {
+      alert("Could not find chat to submit feedback");
+      return;
+    }
+
+    try {
+      // Map UI rating to backend format
+      let mappedRating: 'helpful' | 'unhelpful' | 'escalated' = 'helpful';
+      
+      if (rating === 'not_helpful') {
+        mappedRating = 'unhelpful';
+      } else if (rating === 'escalated') {
+        mappedRating = 'escalated';
+      } else if (rating === 'helpful') {
+        mappedRating = 'helpful';
+      }
+
+      await submitFeedback(
+        chatId,
+        currentUser.uid,
+        selectedDocumentId,
+        selectedMachineType,
+        selectedMachineName,
+        mappedRating
+      );
+
+      alert(`✅ Feedback recorded as ${rating}`);
+    } catch (err) {
+      console.error("Error submitting feedback:", err);
+      alert("Failed to submit feedback");
+    }
   };
 
-  const machineDetails = MACHINE_INFO[selectedMachine as keyof typeof MACHINE_INFO];
+  const machineDetails = MACHINE_INFO[selectedMachineName as keyof typeof MACHINE_INFO];
 
   return (
     <div className="h-full flex overflow-hidden bg-gray-50">
@@ -119,71 +232,22 @@ export default function AIAssistant() {
       <div className="w-80 bg-white border-r border-gray-200 flex flex-col overflow-hidden">
         {/* Machine Selection */}
         <div className="p-4 border-b border-gray-200">
-          <label className="text-xs font-semibold text-gray-500 uppercase mb-2 block">
-            Machine Selection
-          </label>
-          <select
-            value={selectedMachine}
-            onChange={(e) => setSelectedMachine(e.target.value)}
-            className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-orange-500 focus:outline-none text-sm font-semibold text-gray-900"
-          >
-            {machineOptions.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          {machineDetails && (
-            <p className="text-xs text-gray-600 mt-2">
-              {machineDetails.manufacturer} · Doc v{machineDetails.version}
-            </p>
-          )}
+          <MachineSelector
+            onMachineSelect={handleMachineSelect}
+            selectedDocumentId={selectedDocumentId}
+          />
         </div>
 
         {/* Chat Sessions */}
         <div className="flex-1 overflow-y-auto p-4">
           {/* New Chat Button */}
           <button
-            onClick={() => {
-              setShowNewChatInput(true);
-              setNewChatName("");
-            }}
+            onClick={handleNewChat}
             className="w-full mb-4 px-3 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors font-semibold text-sm flex items-center justify-center gap-2"
           >
             <Plus size={16} />
             New Chat
           </button>
-
-          {/* New Chat Input */}
-          {showNewChatInput && (
-            <div className="mb-4 p-3 bg-orange-50 rounded-lg border border-orange-200">
-              <input
-                type="text"
-                value={newChatName}
-                onChange={(e) => setNewChatName(e.target.value)}
-                placeholder="Chat name (optional)"
-                className="w-full px-2 py-2 border border-gray-300 rounded-lg text-sm mb-2 focus:outline-none focus:border-orange-500"
-              />
-              <div className="flex gap-2">
-                <button
-                  onClick={() => {
-                    const name = newChatName.trim() || `Chat ${new Date().toLocaleDateString()}`;
-                    addChatSession(name);
-                    setShowNewChatInput(false);
-                  }}
-                  className="flex-1 px-2 py-1 bg-orange-600 text-white text-xs rounded hover:bg-orange-700 font-semibold"
-                >
-                  Create
-                </button>
-                <button
-                  onClick={() => setShowNewChatInput(false)}
-                  className="flex-1 px-2 py-1 bg-gray-300 text-gray-700 text-xs rounded hover:bg-gray-400 font-semibold"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
 
           {/* Saved Sessions */}
           {chatSessions.length > 0 && (
@@ -193,25 +257,69 @@ export default function AIAssistant() {
                 {chatSessions.map((session) => (
                   <div
                     key={session.id}
-                    className="p-2 bg-gray-50 rounded-lg border border-gray-200 hover:border-orange-300 transition-colors group"
+                    className={`p-3 rounded-lg border transition-all group cursor-pointer ${
+                      currentSessionId === session.id
+                        ? "bg-orange-50 border-orange-300"
+                        : "bg-gray-50 border-gray-200 hover:border-orange-300"
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-semibold text-gray-900 truncate">
-                          {session.name}
-                        </p>
-                        <p className="text-xs text-gray-500 mt-0.5">
-                          {session.messageCount} messages
-                        </p>
+                    {editingSessionId === session.id ? (
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={editingSessionName}
+                          onChange={(e) => setEditingSessionName(e.target.value)}
+                          className="flex-1 px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:border-orange-500"
+                          autoFocus
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") saveSessionName(session.id);
+                            if (e.key === "Escape") setEditingSessionId(null);
+                          }}
+                        />
+                        <button
+                          onClick={() => saveSessionName(session.id)}
+                          className="px-2 py-1 bg-green-600 text-white text-xs rounded hover:bg-green-700"
+                        >
+                          Save
+                        </button>
                       </div>
-                      <button
-                        onClick={() => deleteChatSession(session.id)}
-                        className="p-1 opacity-0 group-hover:opacity-100 hover:bg-red-100 rounded transition-all"
-                        title="Delete chat"
+                    ) : (
+                      <div
+                        onClick={() => handleLoadSession(session.id)}
+                        className="flex items-start justify-between gap-2"
                       >
-                        <X size={14} className="text-red-600" />
-                      </button>
-                    </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-gray-900 truncate">
+                            {session.name}
+                          </p>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            {session.messageCount} messages
+                          </p>
+                        </div>
+                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRenameSession(session.id, session.name);
+                            }}
+                            className="p-1 hover:bg-blue-100 rounded transition-all"
+                            title="Rename"
+                          >
+                            <Edit2 size={12} className="text-blue-600" />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteSession(session.id);
+                            }}
+                            className="p-1 hover:bg-red-100 rounded transition-all"
+                            title="Delete"
+                          >
+                            <Trash2 size={12} className="text-red-600" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -277,7 +385,7 @@ export default function AIAssistant() {
             <div className="space-y-6">
               {/* Machine Info */}
               <MachineInfo
-                machineId={selectedMachine}
+                machineId={selectedMachineName}
                 manufacturer={machineDetails?.manufacturer}
                 model={machineDetails?.model}
                 documentVersion={`v${machineDetails?.version || "Latest"}`}
@@ -298,35 +406,72 @@ export default function AIAssistant() {
 
                         {/* Check if answer is abstained */}
                         {msg.abstained ? (
-                          <InsufficientEvidenceState
-                            question={messages.find((m) => m.id !== msg.id && m.role === "user")?.content || ""}
-                            machine={selectedMachine}
-                            onEscalate={handleEscalate}
-                          />
+                          <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 rounded-r-lg">
+                            <p className="text-xs font-semibold text-yellow-900 mb-2">⚠️ Insufficient Evidence</p>
+                            <p className="text-sm text-yellow-900 mb-4">
+                              I couldn't find enough information in the manual to answer this question accurately.
+                            </p>
+                            <button
+                              onClick={handleEscalate}
+                              className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-sm font-semibold"
+                            >
+                              Escalate to Engineer
+                            </button>
+                          </div>
                         ) : (
                           <div className="space-y-6">
-                            {/* Answer Content with structured format */}
-                            <AnswerContent
-                              shortAnswer={msg.content}
-                              procedure={[
-                                "Step 1: Check coolant level using the sight glass",
-                                "Step 2: Verify coolant circulation pump is running",
-                                "Step 3: Inspect coolant filter for blockages",
-                                "Step 4: If overheating persists, reduce spindle speed by 10%",
-                              ]}
-                              warnings={["Do not exceed spindle speed of 10,000 RPM", "Allow spindle to cool for 15 minutes before restarting"]}
-                              relatedInfo="For detailed coolant specifications, refer to the maintenance manual section 4.2"
-                            />
+                            {/* Answer Content with Rich Text Rendering */}
+                            <div className="bg-green-50 border-l-4 border-green-500 p-4 rounded-r-lg">
+                              <p className="text-xs font-semibold text-green-900 mb-3">📋 Answer from Manual</p>
+                              <div className="text-sm text-green-900">
+                                <RichTextRenderer content={msg.content} />
+                              </div>
+                            </div>
 
-                            {/* Sources */}
+                            {/* Source References - Clickable */}
                             {msg.sources && msg.sources.length > 0 && (
                               <div>
-                                <SourcePanel
-                                  sources={msg.sources}
-                                  onOpenDocument={(source) =>
-                                    console.log("Opening:", source)
-                                  }
-                                />
+                                <div className="flex items-center justify-between mb-3">
+                                  <h4 className="text-sm font-semibold text-gray-900">
+                                    📚 Source References ({msg.sources.length} chunks)
+                                  </h4>
+                                  <button
+                                    onClick={() => {
+                                      setSelectedSourceChunks(msg.sources || []);
+                                      setSourceModalOpen(true);
+                                    }}
+                                    className="inline-flex items-center gap-2 px-3 py-1 text-xs font-medium text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
+                                  >
+                                    <Eye size={16} />
+                                    View All
+                                  </button>
+                                </div>
+
+                                {/* Preview of first chunk */}
+                                {msg.sources && msg.sources.length > 0 && (
+                                  <div
+                                    onClick={() => {
+                                      setSelectedSourceChunks(msg.sources || []);
+                                      setSourceModalOpen(true);
+                                    }}
+                                    className="bg-blue-50 border border-blue-200 rounded-lg p-3 cursor-pointer hover:shadow-md hover:border-blue-300 transition-all"
+                                  >
+                                    <div className="flex items-center justify-between mb-2">
+                                      <span className="text-xs font-semibold text-blue-900">
+                                        Chunk {msg.sources[0]?.chunk_id || msg.sources[0]?.doc} Preview
+                                      </span>
+                                      <span className="text-xs bg-blue-200 text-blue-900 px-2 py-0.5 rounded">
+                                        {((msg.sources[0]?.relevance_score || msg.sources[0]?.rerank_score || 0) * 100).toFixed(1)}% relevant
+                                      </span>
+                                    </div>
+                                    <p className="text-xs text-blue-800 line-clamp-2">
+                                      {msg.sources[0]?.content || msg.sources[0]?.section || 'No content'}
+                                    </p>
+                                    <p className="text-xs text-blue-600 mt-2 font-medium">
+                                      Click to view all {msg.sources.length} source chunks →
+                                    </p>
+                                  </div>
+                                )}
                               </div>
                             )}
 
@@ -362,21 +507,19 @@ export default function AIAssistant() {
                   )}
                 </div>
               ))}
+
+              {/* Source Modal - Viewable in full */}
+              <SourceModal
+                chunks={selectedSourceChunks}
+                isOpen={sourceModalOpen}
+                onClose={() => setSourceModalOpen(false)}
+              />
             </div>
           )}
         </div>
 
         {/* Bottom Section - Suggested Questions & Input */}
         <div className="bg-white border-t border-gray-200 space-y-4 p-4">
-          {/* Suggested Questions */}
-          {messages.length === 0 && (
-            <SuggestedQuestions
-              questions={SUGGESTED_QUESTIONS}
-              onSelectQuestion={setInput}
-              loading={loading}
-            />
-          )}
-
           {/* Question Input */}
           <div>
             <label className="text-xs font-semibold text-gray-500 uppercase mb-2 block">
@@ -406,31 +549,3 @@ export default function AIAssistant() {
   );
 }
 
-// Simulate assistant response (replace with real API call)
-async function simulateAssistantResponse() {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({
-        answer:
-          "To troubleshoot spindle overheating, start by checking the coolant level and circulation. Ensure the coolant pump is running smoothly and the filter is not blocked. If the issue persists, reduce the spindle speed and allow it to cool before resuming operation.",
-        sources: [
-          {
-            doc: "CNC Maintenance Manual",
-            page: 42,
-            section: "5.3",
-            version: "3.1",
-          },
-          {
-            doc: "Spindle Systems Guide",
-            page: 15,
-            section: "2.1",
-            version: "2.0",
-          },
-        ],
-        safety_verbatim: "Do not exceed spindle speed of 10,000 RPM. Allow spindle to cool for 15 minutes before restarting.",
-        query_log_id: Math.floor(Math.random() * 10000),
-        abstained: false,
-      });
-    }, 2000);
-  });
-}

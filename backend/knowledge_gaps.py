@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import Column, String, Integer, Text, DateTime, List, func
+from sqlalchemy import Column, String, Integer, Text, DateTime, func
 from database import get_db, Base
 from datetime import datetime
 import uuid

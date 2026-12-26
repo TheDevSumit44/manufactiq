@@ -1,8 +1,10 @@
 import { FileText, Download, Trash2, Eye, Search, Upload, X, CheckCircle, Clock } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useAuthStore } from "../store";
+import { useAuth } from "../contexts/AuthContext";
 import { checkPermission } from "../utils/permissions";
 import DocumentAPI from "../services/api";
+import DocumentUploadManager from "../components/DocumentUploadManager";
 import {
   BarChart,
   Bar,
@@ -208,8 +210,9 @@ const VersionHistoryModal = ({ doc, isOpen, onClose, versions = [], onRollback }
 
 export default function DashboardDocuments() {
   const { user } = useAuthStore();
-  const canUpload = checkPermission(user?.role!, "canUploadDocuments");
-  const canDelete = checkPermission(user?.role!, "canEditSettings");
+  const { userProfile } = useAuth();
+  const canUpload = checkPermission(user?.role!, "canUploadDocuments") || userProfile?.role === "engineer";
+  const canDelete = checkPermission(user?.role!, "canEditSettings") || userProfile?.role === "engineer";
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [dragActive, setDragActive] = useState(false);
@@ -405,23 +408,35 @@ export default function DashboardDocuments() {
         </div>
 
         {/* Drag & Drop Upload Zone */}
-        {canUpload && (
-          <div
-            onDragEnter={handleDrag}
-            onDragLeave={handleDrag}
-            onDragOver={handleDrag}
-            onDrop={handleDrop}
-            className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-all ${
-              dragActive
-                ? "border-orange-500 bg-orange-50"
-                : "border-gray-300 bg-gray-50 hover:border-gray-400"
-            }`}
-          >
-            <Upload size={32} className={`mx-auto mb-3 ${dragActive ? "text-orange-600" : "text-gray-400"}`} />
-            <p className="text-sm font-semibold text-gray-900">Drag and drop documents here or click to browse</p>
-            <p className="text-xs text-gray-600 mt-1">Supported: PDF, DOCX, TXT, MD (Max 50 MB)</p>
-          </div>
-        )}
+        {canUpload ? (
+          <>
+            {/* For Engineers: Show DocumentUploadManager */}
+            {userProfile?.role === "engineer" ? (
+              <>
+                <div className="mb-6">
+                  <DocumentUploadManager />
+                </div>
+              </>
+            ) : (
+              // For Admins: Show generic drag-drop upload
+              <div
+                onDragEnter={handleDrag}
+                onDragLeave={handleDrag}
+                onDragOver={handleDrag}
+                onDrop={handleDrop}
+                className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-all ${
+                  dragActive
+                    ? "border-orange-500 bg-orange-50"
+                    : "border-gray-300 bg-gray-50 hover:border-gray-400"
+                }`}
+              >
+                <Upload size={32} className={`mx-auto mb-3 ${dragActive ? "text-orange-600" : "text-gray-400"}`} />
+                <p className="text-sm font-semibold text-gray-900">Drag and drop documents here or click to browse</p>
+                <p className="text-xs text-gray-600 mt-1">Supported: PDF, DOCX, TXT, MD (Max 50 MB)</p>
+              </div>
+            )}
+          </>
+        ) : null}
 
         {/* Search & Filters */}
         <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-4">
