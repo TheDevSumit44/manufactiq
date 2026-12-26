@@ -4,7 +4,6 @@ import { useAuth } from "./contexts/AuthContext";
 // Pages
 import Landing from "./pages/Landing";
 import Company from "./pages/Company";
-import Contact from "./pages/Contact";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import OperatorDashboard from "./pages/OperatorDashboard";
@@ -28,7 +27,6 @@ function AppContent() {
         {/* Public Routes */}
         <Route path="/" element={<Landing />} />
         <Route path="/company" element={<Company />} />
-        <Route path="/contact" element={<Contact />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Register />} />
 

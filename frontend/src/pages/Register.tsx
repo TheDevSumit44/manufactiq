@@ -124,8 +124,11 @@ export default function Register() {
 
   return (
     <div className="min-h-screen bg-white flex">
-      {/* Left Side - Hero Section (Same as Login Right) */}
-      <div className="hidden lg:flex flex-1 relative overflow-hidden bg-gradient-to-br from-slate-950 to-black">
+      {/* Left Side - Hero Section with Image Background */}
+      <div className="hidden lg:flex flex-1 relative overflow-hidden" style={{backgroundImage: 'url(/images/Gemini_Generated_Image.png)', backgroundSize: 'cover', backgroundPosition: 'center'}}>
+        {/* Dark Overlay - Very Dark */}
+        <div className="absolute inset-0 bg-black/75 z-0"></div>
+        
         {/* Content */}
         <div className="relative z-10 w-full h-full flex flex-col justify-between p-12">
           {/* Top - Logo */}
@@ -147,7 +150,7 @@ export default function Register() {
             {/* Feature Cards */}
             <div className="grid grid-cols-3 gap-4">
               {/* Feature 1 */}
-              <div className="bg-slate-800 rounded-xl p-5 hover:bg-slate-700 transition-colors group">
+              <div className="bg-transparent rounded-xl p-5 hover:bg-black/20 transition-colors group border-2 border-white/40">
                 <div className="w-10 h-10 bg-orange-500/20 rounded-lg flex items-center justify-center mb-3 group-hover:bg-orange-500/30 transition-colors">
                   <Zap size={20} className="text-orange-400" />
                 </div>
@@ -156,7 +159,7 @@ export default function Register() {
               </div>
 
               {/* Feature 2 */}
-              <div className="bg-slate-800 rounded-xl p-5 hover:bg-slate-700 transition-colors group">
+              <div className="bg-transparent rounded-xl p-5 hover:bg-black/20 transition-colors group border-2 border-white/40">
                 <div className="w-10 h-10 bg-orange-500/20 rounded-lg flex items-center justify-center mb-3 group-hover:bg-orange-500/30 transition-colors">
                   <BookOpen size={20} className="text-orange-400" />
                 </div>
@@ -165,7 +168,7 @@ export default function Register() {
               </div>
 
               {/* Feature 3 */}
-              <div className="bg-slate-800 rounded-xl p-5 hover:bg-slate-700 transition-colors group">
+              <div className="bg-transparent rounded-xl p-5 hover:bg-black/20 transition-colors group border-2 border-white/40">
                 <div className="w-10 h-10 bg-orange-500/20 rounded-lg flex items-center justify-center mb-3 group-hover:bg-orange-500/30 transition-colors">
                   <Headphones size={20} className="text-orange-400" />
                 </div>
